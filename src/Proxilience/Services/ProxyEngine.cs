@@ -43,10 +43,10 @@ public sealed class ProxyEngine : IDisposable
 
         if (!Elevation.IsElevated())
         {
-            throw new InvalidOperationException("Для TUN нужны права администратора.");
+            throw new InvalidOperationException("Нужен запуск от имени администратора.");
         }
 
-        progress?.Report("Чищу старые процессы sing-box / TUN…");
+        progress?.Report("Готовлю сеть…");
         await CleanupOrphansAsync(progress, ct);
 
         await _downloader.EnsureInstalledAsync(progress, force: false, ct);
@@ -90,12 +90,12 @@ public sealed class ProxyEngine : IDisposable
         {
             _process.Dispose();
             _process = null;
-            throw new InvalidOperationException("Не удалось запустить sing-box.");
+            throw new InvalidOperationException("Не удалось запустить прокси.");
         }
 
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
-        LogReceived?.Invoke("TUN запущен");
+        LogReceived?.Invoke("Прокси запущен");
         StateChanged?.Invoke();
 
         await Task.Delay(1500, ct);
@@ -111,7 +111,7 @@ public sealed class ProxyEngine : IDisposable
             if (tail.Contains("already exists", StringComparison.OrdinalIgnoreCase)
                 || tail.Contains("Cannot create a file", StringComparison.OrdinalIgnoreCase))
             {
-                progress?.Report("TUN занят — повторная очистка…");
+                progress?.Report("Сеть занята — повторяю…");
                 await CleanupOrphansAsync(progress, ct);
                 await Task.Delay(2000, ct);
                 await StartFreshAsync(ct);
@@ -119,7 +119,7 @@ public sealed class ProxyEngine : IDisposable
             }
 
             throw new InvalidOperationException(
-                $"sing-box завершился (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + StripAnsi(tail))}");
+                $"Прокси не запустился (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + StripAnsi(tail))}");
         }
     }
 
@@ -178,12 +178,12 @@ public sealed class ProxyEngine : IDisposable
         {
             _process.Dispose();
             _process = null;
-            throw new InvalidOperationException("Не удалось перезапустить sing-box.");
+            throw new InvalidOperationException("Не удалось перезапустить прокси.");
         }
 
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
-        LogReceived?.Invoke("TUN запущен (повтор)");
+        LogReceived?.Invoke("Прокси запущен (повтор)");
         StateChanged?.Invoke();
 
         await Task.Delay(2000, ct);
@@ -195,8 +195,8 @@ public sealed class ProxyEngine : IDisposable
             _process = null;
             StateChanged?.Invoke();
             throw new InvalidOperationException(
-                $"sing-box снова упал (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + tail)}\n" +
-                "Открой Диспетчер устройств → Сетевые адаптеры и удали «Wintun» / «Proxilience», затем Старт.");
+                $"Прокси снова не запустился (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + tail)}\n" +
+                "Перезагрузите ПК или нажмите «Обновить компоненты», затем Старт.");
         }
     }
 
@@ -219,7 +219,7 @@ public sealed class ProxyEngine : IDisposable
         process.Exited += (_, _) =>
         {
             var unexpected = !_userStop;
-            LogReceived?.Invoke(unexpected ? "Движок упал" : "Движок остановлен");
+            LogReceived?.Invoke(unexpected ? "Прокси остановился с ошибкой" : "Прокси остановлен");
             StateChanged?.Invoke();
             if (unexpected)
             {
@@ -293,7 +293,7 @@ public sealed class ProxyEngine : IDisposable
         check.ArgumentList.Add(ConfigPath);
 
         using var process = Process.Start(check)
-                            ?? throw new InvalidOperationException("Не удалось запустить sing-box check.");
+                            ?? throw new InvalidOperationException("Не удалось проверить настройки.");
         var stdout = await process.StandardOutput.ReadToEndAsync(ct);
         var stderr = await process.StandardError.ReadToEndAsync(ct);
         await process.WaitForExitAsync(ct);
@@ -302,11 +302,11 @@ public sealed class ProxyEngine : IDisposable
         {
             var detail = StripAnsi(string.Join("\n", new[] { stdout, stderr }.Where(s => !string.IsNullOrWhiteSpace(s))));
             throw new InvalidOperationException(
-                "Конфиг невалиден:\n" +
+                "Настройки прокси неверны:\n" +
                 (string.IsNullOrWhiteSpace(detail) ? $"код {process.ExitCode}" : detail.Trim()));
         }
 
-        LogReceived?.Invoke("Конфиг OK");
+        LogReceived?.Invoke("Настройки OK");
     }
 
     private void WriteConfigNoBom(string json)

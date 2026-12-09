@@ -52,7 +52,7 @@
       </StackPanel>
       <StackPanel x:Name="Step3" Visibility="Collapsed">
         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" LineHeight="20" Margin="0,0,0,14"
-                   Text="Старт попросит права администратора — так Windows разрешает TUN. После установки приложение живёт в трее."/>
+                   Text="При запуске Windows попросит разрешение администратора — так работает системный прокси. Потом приложение может жить в трее."/>
         <CheckBox x:Name="AutostartBox" Content="Запускать с Windows" Margin="0,0,0,8"/>
         <CheckBox x:Name="StartOnLaunchBox" Content="Сразу включать прокси после запуска" IsChecked="True"/>
       </StackPanel>

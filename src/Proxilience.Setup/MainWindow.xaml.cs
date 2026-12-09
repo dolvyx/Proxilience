@@ -176,7 +176,7 @@ public partial class MainWindow : Window
 
             InstallTitle.Text = "Готово";
             InstallStatus.Text = "Proxilience установлен. Можно запускать.";
-            Log("OK — всё включено в установку (.NET, движок, приложение)");
+            Log("OK — всё нужное уже в установке");
             NextButton.IsEnabled = true;
             NextButton.Content = "Готово";
             HeaderSub.Text = "Установка завершена";
@@ -231,12 +231,12 @@ public partial class MainWindow : Window
         var wintun = Path.Combine(engineDir, "wintun.dll");
         if (File.Exists(singBox) && File.Exists(wintun))
         {
-            Log("Движок: sing-box + wintun");
+            Log("Сетевые компоненты на месте");
             return;
         }
 
         throw new InvalidOperationException(
-            "В пакете нет движка (engine). Пересоберите установщик через build.ps1.");
+            "В пакете не хватает компонентов. Пересоберите установщик через build.ps1.");
     }
 
     private static void WriteUninstallCmd(string targetDir, string exePath)

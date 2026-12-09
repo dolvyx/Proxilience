@@ -249,20 +249,6 @@ public partial class MainWindow : Window
         RefreshUiState();
     }
 
-    private void ElevateButton_Click(object sender, RoutedEventArgs e)
-    {
-        Persist();
-        if (Elevation.RelaunchElevated("--autostart"))
-        {
-            _exitRequested = true;
-            Close();
-        }
-        else
-        {
-            ShowBanner("UAC отменён — без прав администратора TUN не стартует.", danger: true);
-        }
-    }
-
     private async void EnsureEngineButton_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -521,20 +507,20 @@ public partial class MainWindow : Window
         RefreshUiState();
         if (!_config.AutoReconnect)
         {
-            ShowBanner("Движок остановился. Включите автопереподключение или нажмите Старт.", danger: true);
+            ShowBanner("Прокси остановился. Включите автопереподключение или нажмите Старт.", danger: true);
             return;
         }
 
         if (_reconnectInFlight || _reconnectAttempt >= 5)
         {
-            ShowBanner("Автопереподключение исчерпано. Проверьте TUN / права администратора.", danger: true);
+            ShowBanner("Не удалось переподключиться автоматически. Нажмите Старт ещё раз.", danger: true);
             return;
         }
 
         _reconnectInFlight = true;
         _reconnectAttempt++;
         var delay = Math.Min(8000, 1000 * _reconnectAttempt);
-        ShowBanner($"Движок упал — переподключение через {delay / 1000} с (попытка {_reconnectAttempt}/5)…");
+        ShowBanner($"Сбой — переподключение через {delay / 1000} с (попытка {_reconnectAttempt}/5)…");
         AppendLog($"Автопереподключение {_reconnectAttempt}/5…", "error");
         try
         {
@@ -555,19 +541,22 @@ public partial class MainWindow : Window
 
             if (!Elevation.IsElevated())
             {
-                var answer = MessageBox.Show(this,
-                    "Нужны права администратора для TUN.\nПерезапустить от админа?",
-                    "Proxilience", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (answer == MessageBoxResult.Yes && Elevation.RelaunchElevated("--autostart"))
+                Persist();
+                var relaunched = _config.StartProxyOnLaunch || _autoStart
+                    ? Elevation.RelaunchElevated("--autostart")
+                    : Elevation.RelaunchElevated();
+                if (relaunched)
                 {
                     _exitRequested = true;
                     Close();
-                }
-                else
-                {
-                    ShowBanner("Без прав администратора TUN не запускается.", danger: true);
+                    return;
                 }
 
+                MessageBox.Show(this,
+                    "Proxilience нужно запускать от имени администратора.\nРазрешите запрос Windows и откройте программу снова.",
+                    "Proxilience", MessageBoxButton.OK, MessageBoxImage.Warning);
+                _exitRequested = true;
+                Close();
                 return;
             }
 
@@ -662,13 +651,12 @@ public partial class MainWindow : Window
     private void RefreshUiState()
     {
         var running = _engine.IsRunning;
-        var elevated = Elevation.IsElevated();
 
         StartButton.IsEnabled = !running;
         StopButton.IsEnabled = running;
-        ElevateButton.Visibility = elevated ? Visibility.Collapsed : Visibility.Visible;
-        ElevationText.Text = elevated ? "Администратор" : "Обычный";
-        EngineText.Text = _downloader.IsInstalled() ? "sing-box + wintun готовы" : "скачается при старте";
+        ReadyText.Text = _downloader.IsInstalled()
+            ? "Всё готово к работе"
+            : "Компоненты подтянутся при первом старте";
         SubtitleText.Text = _config.ProxyAllTraffic ? "весь трафик через прокси" : "прокси по правилам";
         _tray.SetStatus(running, running ? "Proxilience · работает" : "Proxilience · стоп");
 

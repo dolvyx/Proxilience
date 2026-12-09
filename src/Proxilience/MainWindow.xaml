@@ -30,7 +30,6 @@
             <TextBlock x:Name="StatusText" Text="Стоп" FontWeight="SemiBold" Foreground="{StaticResource Ok}" FontSize="12"/>
           </StackPanel>
         </Border>
-        <Button x:Name="ElevateButton" Content="Админ" Style="{StaticResource BtnGhost}" Click="ElevateButton_Click" Margin="0,0,8,0"/>
         <Button x:Name="StartButton" Content="Старт" Style="{StaticResource Btn}" Click="StartButton_Click" MinWidth="84" Margin="0,0,8,0"/>
         <Button x:Name="StopButton" Content="Стоп" Style="{StaticResource BtnDanger}" Click="StopButton_Click" IsEnabled="False" MinWidth="72"/>
       </StackPanel>
@@ -109,14 +108,12 @@
           <Border Grid.Column="2" Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="Состояние" Style="{StaticResource H2}"/>
-              <TextBlock Text="Права" Style="{StaticResource Label}"/>
-              <TextBlock x:Name="ElevationText" Margin="0,0,0,10"/>
-              <TextBlock Text="Движок" Style="{StaticResource Label}"/>
-              <TextBlock x:Name="EngineText" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="{StaticResource Muted}"/>
-              <TextBlock Text="Версия" Style="{StaticResource Label}" Margin="0,12,0,0"/>
+              <TextBlock Text="Готовность" Style="{StaticResource Label}"/>
+              <TextBlock x:Name="ReadyText" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
+              <TextBlock Text="Версия" Style="{StaticResource Label}"/>
               <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
               <TextBlock x:Name="TestResultText" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{StaticResource Muted}"/>
-              <Button Content="Обновить движок" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="EnsureEngineButton_Click" Margin="0,0,0,8"/>
+              <Button Content="Обновить компоненты" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="EnsureEngineButton_Click" Margin="0,0,0,8"/>
               <Button Content="Проверить обновления" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="CheckUpdate_Click"/>
             </StackPanel>
           </Border>
@@ -237,13 +234,13 @@
             <TextBlock Text="Поведение" Style="{StaticResource H2}"/>
             <CheckBox Content="Запускать с Windows" IsChecked="{Binding StartWithWindows}" Margin="0,0,0,10"
                       Checked="Autostart_Changed" Unchecked="Autostart_Changed"/>
-            <TextBlock Text="После входа в систему открыть Proxilience и при необходимости поднять прокси."
+            <TextBlock Text="После входа Windows попросит разрешение администратора и откроет Proxilience."
                        Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,12"/>
             <CheckBox Content="Сразу Старт при запуске приложения" IsChecked="{Binding StartProxyOnLaunch}" Margin="0,0,0,10"/>
             <CheckBox Content="Сворачивать в трей" IsChecked="{Binding MinimizeToTray}" Margin="0,0,0,10"/>
             <CheckBox Content="Закрытие уводит в трей (выход — из меню трея)" IsChecked="{Binding CloseToTray}" Margin="0,0,0,10"/>
-            <CheckBox Content="Автопереподключение при падении движка" IsChecked="{Binding AutoReconnect}" Margin="0,0,0,16"/>
-            <Button Content="Показать онбординг снова" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="ResetOnboarding_Click"/>
+            <CheckBox Content="Автопереподключение при сбое" IsChecked="{Binding AutoReconnect}" Margin="0,0,0,16"/>
+            <Button Content="Показать быстрый старт снова" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="ResetOnboarding_Click"/>
           </StackPanel>
         </Border>
       </TabItem>

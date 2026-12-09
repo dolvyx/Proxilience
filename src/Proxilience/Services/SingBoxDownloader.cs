@@ -39,7 +39,7 @@ public sealed class SingBoxDownloader
 
         if (IsInstalled())
         {
-            progress?.Report("Движок уже на месте.");
+            progress?.Report("Компоненты уже на месте.");
             return;
         }
 
@@ -56,14 +56,14 @@ public sealed class SingBoxDownloader
 
     private async Task DownloadSingBoxAsync(IProgress<string>? progress, CancellationToken ct)
     {
-        progress?.Report("Скачиваю движок sing-box…");
+        progress?.Report("Скачиваю сетевые компоненты…");
         using var releaseResponse = await _http.GetAsync(ReleaseApi, ct);
         releaseResponse.EnsureSuccessStatusCode();
 
         await using var releaseStream = await releaseResponse.Content.ReadAsStreamAsync(ct);
         using var releaseDoc = await JsonDocument.ParseAsync(releaseStream, cancellationToken: ct);
         var tag = releaseDoc.RootElement.GetProperty("tag_name").GetString()?.TrimStart('v')
-                  ?? throw new InvalidOperationException("Не удалось определить версию sing-box.");
+                  ?? throw new InvalidOperationException("Не удалось определить версию компонентов.");
 
         var assetName = ResolveAssetName(tag);
         var assetUrl = releaseDoc.RootElement.GetProperty("assets")
@@ -89,7 +89,7 @@ public sealed class SingBoxDownloader
         ZipFile.ExtractToDirectory(zipPath, extractDir);
 
         var exe = Directory.EnumerateFiles(extractDir, "sing-box.exe", SearchOption.AllDirectories).FirstOrDefault()
-                   ?? throw new InvalidOperationException("В архиве нет sing-box.exe.");
+                   ?? throw new InvalidOperationException("В пакете не хватает файлов.");
         var exeDir = Path.GetDirectoryName(exe)!;
 
         File.Copy(exe, ExecutablePath, overwrite: true);
@@ -104,12 +104,12 @@ public sealed class SingBoxDownloader
 
         TryDelete(zipPath);
         TryDeleteDir(extractDir);
-        progress?.Report("sing-box готов.");
+        progress?.Report("Основные компоненты готовы.");
     }
 
     private async Task DownloadWintunAsync(IProgress<string>? progress, CancellationToken ct)
     {
-        progress?.Report("Скачиваю wintun.dll…");
+        progress?.Report("Скачиваю драйвер сети…");
         var zipPath = Path.Combine(EngineDirectory, "wintun.zip");
         await DownloadFileAsync(WintunUrl, zipPath, ct);
 
@@ -122,19 +122,19 @@ public sealed class SingBoxDownloader
             Architecture.X64 => "amd64",
             Architecture.Arm64 => "arm64",
             Architecture.X86 => "x86",
-            _ => throw new PlatformNotSupportedException("Неподдерживаемая архитектура для wintun.")
+            _ => throw new PlatformNotSupportedException("Неподдерживаемая архитектура.")
         };
 
         var dll = Directory.EnumerateFiles(extractDir, "wintun.dll", SearchOption.AllDirectories)
                       .FirstOrDefault(p => p.Contains($"\\{archFolder}\\", StringComparison.OrdinalIgnoreCase)
                                            || p.Contains($"/{archFolder}/", StringComparison.OrdinalIgnoreCase))
                   ?? Directory.EnumerateFiles(extractDir, "wintun.dll", SearchOption.AllDirectories).FirstOrDefault()
-                  ?? throw new InvalidOperationException("В архиве wintun нет wintun.dll.");
+                  ?? throw new InvalidOperationException("В пакете не хватает драйвера сети.");
 
         File.Copy(dll, WintunPath, overwrite: true);
         TryDelete(zipPath);
         TryDeleteDir(extractDir);
-        progress?.Report("wintun.dll готов.");
+        progress?.Report("Драйвер сети готов.");
     }
 
     private async Task DownloadFileAsync(string url, string path, CancellationToken ct)

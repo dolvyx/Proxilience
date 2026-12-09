@@ -33,16 +33,16 @@
       <StackPanel x:Name="PageWelcome">
         <TextBlock Text="Добро пожаловать" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
         <TextBlock TextWrapping="Wrap" Foreground="#6A7A8A" LineHeight="20"
-                   Text="Один клик — и Proxilience готов. В установку уже входят .NET, движок прокси и все нужные файлы. Ничего дополнительно скачивать не нужно."/>
+                   Text="Один клик — и Proxilience готов. Все нужные компоненты уже внутри установщика, ничего дополнительно скачивать не нужно."/>
         <Border Margin="0,18,0,0" Background="#E5F6F3" CornerRadius="10" Padding="14">
           <StackPanel>
             <TextBlock FontWeight="SemiBold" Foreground="#0F766E" Text="Что внутри"/>
             <TextBlock Margin="0,6,0,0" Foreground="#0F766E" TextWrapping="Wrap"
-                       Text="• приложение Proxilience&#x0a;• runtime .NET (self-contained)&#x0a;• sing-box + wintun для TUN&#x0a;• ярлыки и запись в «Программы и компоненты»"/>
+                       Text="• приложение Proxilience&#x0a;• все зависимости для работы&#x0a;• ярлыки и запись в «Программы и компоненты»"/>
           </StackPanel>
         </Border>
         <TextBlock Margin="0,14,0,0" Foreground="#6A7A8A" TextWrapping="Wrap"
-                   Text="При запуске Windows попросит разрешение администратора — это нужно для системного прокси."/>
+                   Text="Программу нужно запускать от имени администратора — Windows спросит разрешение сама."/>
       </StackPanel>
 
       <StackPanel x:Name="PageOptions" Visibility="Collapsed">
