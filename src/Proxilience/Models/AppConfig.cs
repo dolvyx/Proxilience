@@ -16,12 +16,28 @@ public sealed class AppConfig : INotifyPropertyChanged
     private bool _autoReconnect = true;
     private bool _onboardingCompleted;
     private string _logFilter = "all";
+    private string _uiLanguage = string.Empty;
 
     public ProxySettings Proxy { get; set; } = new();
     public ObservableCollection<ProxyProfile> Profiles { get; set; } = new();
     public ObservableCollection<ProxyRule> Rules { get; set; } = new();
     public ObservableCollection<string> BypassHosts { get; set; } = new();
     public string LogLevel { get; set; } = "info";
+
+    public string UiLanguage
+    {
+        get => _uiLanguage;
+        set
+        {
+            if (_uiLanguage == value)
+            {
+                return;
+            }
+
+            _uiLanguage = value ?? string.Empty;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UiLanguage)));
+        }
+    }
 
     public string? ActiveProfileId
     {

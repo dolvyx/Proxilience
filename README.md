@@ -1,40 +1,44 @@
 # Proxilience
 
-Умный HTTP/SOCKS5 прокси для Windows. Для обычных пользователей — один установщик, без ручной установки зависимостей.
+Smart HTTP/SOCKS5 proxy for Windows. End users need **one file**: the installer.
 
-## Что скачать
+## For users
 
-| Файл | Для кого |
-|------|----------|
-| **`Proxilience.Setup.exe`** | Обычная установка (рекомендуется) |
-| `Proxilience\` | Portable-папка целиком |
-| `Proxilience.exe` | Только вместе с папкой `engine` рядом |
+Download and run:
 
-## Установка
+`release/Proxilience.Setup.exe`
 
-1. Запусти `Proxilience.Setup.exe`
-2. Выбери папку (по умолчанию `%LocalAppData%\Programs\Proxilience`)
-3. Готово — все зависимости уже внутри
+It is a single self-contained executable (app + runtime + network components inside). No zip folder to unpack.
 
-Программа всегда запускается **от имени администратора** (Windows покажет запрос сама).
+The app always runs as administrator (Windows shows the consent prompt).
 
-## Возможности
+## Languages
 
-- Профили прокси и быстрое переключение
-- Правила по exe / папке / запущенному процессу + импорт списка
-- Обход доменов и IP/CIDR
-- Проверка прокси до старта
-- Трей, автозапуск с Windows, автопереподключение
-- Журнал с фильтром и копированием для поддержки
-- Проверка обновлений на GitHub
-- Онбординг при первом запуске
+Installer opens in **English** until a language is chosen. That choice becomes the app default.
 
-## Сборка
+Supported: English, Russian, Spanish, German, Polish, Italian, French, Chinese (Simplified / Traditional), Japanese, Kazakh, Ukrainian, Portuguese (Brazil), Turkish, Korean, Dutch, Czech, Vietnamese.
+
+Change later in **Settings → Language**.
+
+## Features
+
+- Proxy profiles
+- Rules by exe / folder / running process + import
+- Domain / IP bypass
+- Proxy test before start
+- Tray, Windows autostart, auto-reconnect
+- Log filter + copy for support
+- Update check on GitHub
+- First-run quick start
+
+## Build
 
 ```powershell
 .\build.ps1
 ```
 
-Скрипт собирает self-contained приложение, подтягивает сетевые компоненты и упаковывает всё в Setup.
+Output for users: `release\Proxilience.Setup.exe` only.
 
-Опционально подпись установщика (SmartScreen): задай `PROXILIENCE_CERT` (путь к `.pfx`) и при необходимости `PROXILIENCE_CERT_PASSWORD`, затем снова `.\build.ps1`.
+Optional portable folder: `.\build.ps1 -Portable`
+
+Optional signing: set `PROXILIENCE_CERT` (+ `PROXILIENCE_CERT_PASSWORD`) then rebuild.

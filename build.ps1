@@ -8,13 +8,24 @@ Write-Host "==> Proxilience build (self-contained + engine)" -ForegroundColor Cy
 $appProj = Join-Path $Root "src\Proxilience\Proxilience.csproj"
 $setupProj = Join-Path $Root "src\Proxilience.Setup\Proxilience.Setup.csproj"
 $stage = Join-Path $Root ".build"
+$out = Join-Path $Root "release"
 $payload = Join-Path $stage "payload"
 $engine = Join-Path $payload "engine"
 $setupRes = Join-Path $Root "src\Proxilience.Setup\Resources"
 $payloadZip = Join-Path $setupRes "payload.zip"
 
+# Keep repo root clean — never drop binaries there.
+@(
+  (Join-Path $Root "Proxilience.exe"),
+  (Join-Path $Root "Proxilience.Setup.exe"),
+  (Join-Path $Root "Proxilience")
+) | ForEach-Object {
+  if (Test-Path $_) { Remove-Item $_ -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force $payload, $engine, $setupRes | Out-Null
+Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $payload, $engine, $setupRes, $out | Out-Null
 
 Write-Host "==> Publish app (self-contained, no .NET install needed)"
 dotnet publish $appProj -c Release -r win-x64 --self-contained true `
@@ -37,7 +48,7 @@ function Get-SingBox {
     Copy-Item (Join-Path $cached "wintun.dll") $dstDll -Force
   }
   else {
-    $headers = @{ "User-Agent" = "Proxilience-Build/1.3" }
+    $headers = @{ "User-Agent" = "Proxilience-Build/1.4" }
     $prevProgress = $ProgressPreference
     $ProgressPreference = "SilentlyContinue"
     try {
@@ -92,12 +103,15 @@ dotnet publish $setupProj -c Release -r win-x64 --self-contained true `
   -p:EnableCompressionInSingleFile=true `
   -o (Join-Path $stage "setup")
 
-Copy-Item (Join-Path $stage "setup\Proxilience.Setup.exe") (Join-Path $Root "Proxilience.Setup.exe") -Force
-# Portable folder for power users / side-by-side with setup during testing
-$portable = Join-Path $Root "Proxilience"
-if (Test-Path $portable) { Remove-Item $portable -Recurse -Force }
-Copy-Item $payload $portable -Recurse
-Copy-Item (Join-Path $portable "Proxilience.exe") (Join-Path $Root "Proxilience.exe") -Force
+$setupExe = Join-Path $out "Proxilience.Setup.exe"
+Copy-Item (Join-Path $stage "setup\Proxilience.Setup.exe") $setupExe -Force
+
+# Portable only on demand — users get a single Setup.exe.
+if ($args -contains "-Portable") {
+  $portable = Join-Path $out "portable"
+  Copy-Item $payload $portable -Recurse
+  Write-Host "    also wrote release\portable\"
+}
 
 $cert = $env:PROXILIENCE_CERT
 if ($cert -and (Test-Path $cert)) {
@@ -107,23 +121,18 @@ if ($cert -and (Test-Path $cert)) {
     Write-Host "    signtool.exe not found — skip signing" -ForegroundColor Yellow
   }
   else {
-    $setupExe = Join-Path $Root "Proxilience.Setup.exe"
     $pwdArg = @()
     if ($env:PROXILIENCE_CERT_PASSWORD) {
       $pwdArg = @("/p", $env:PROXILIENCE_CERT_PASSWORD)
     }
     & signtool.exe sign /fd SHA256 /f $cert @pwdArg /tr http://timestamp.digicert.com /td SHA256 $setupExe
-    & signtool.exe sign /fd SHA256 /f $cert @pwdArg /tr http://timestamp.digicert.com /td SHA256 (Join-Path $Root "Proxilience.exe")
   }
 }
 
-Remove-Item (Join-Path $Root "dist") -Recurse -Force -ErrorAction SilentlyContinue
-
-$setupSize = [math]::Round((Get-Item (Join-Path $Root "Proxilience.Setup.exe")).Length / 1MB, 1)
-$appSize = [math]::Round((Get-Item (Join-Path $Root "Proxilience.exe")).Length / 1MB, 1)
+$setupSize = [math]::Round((Get-Item $setupExe).Length / 1MB, 1)
 
 Write-Host ""
-Write-Host "Готово (для обычных пользователей достаточно Setup):" -ForegroundColor Green
-Write-Host "  Proxilience.Setup.exe  ($setupSize MB)  <- мастер со всеми зависимостями"
-Write-Host "  Proxilience.exe        ($appSize MB)   <- portable (рядом должна быть папка engine)"
-Write-Host "  Proxilience\           <- полный portable каталог"
+Write-Host "Done — give users ONLY this one file:" -ForegroundColor Green
+Write-Host "  release\Proxilience.Setup.exe  ($setupSize MB)"
+Write-Host "  .build\  = intermediate (gitignored)"
+Write-Host "  portable = .\build.ps1 -Portable"

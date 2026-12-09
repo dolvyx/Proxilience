@@ -1,11 +1,14 @@
 bin/
 obj/
 .build/
-dist/
+release/
 .vs/
 *.user
+src/Proxilience.Setup/Resources/payload.zip
+assets/logo.jpg
+
+# Never keep build outputs in repo root
 /Proxilience.exe
 /Proxilience.Setup.exe
 /Proxilience/
-src/Proxilience.Setup/Resources/payload.zip
-assets/logo.jpg
+/dist/

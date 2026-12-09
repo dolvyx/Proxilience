@@ -9,31 +9,45 @@ public static class AutostartService
 
     public static bool IsEnabled()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: false);
-        return key?.GetValue(ValueName) is string;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: false);
+            return key?.GetValue(ValueName) is string;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static void SetEnabled(bool enabled)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true)
-                        ?? Registry.CurrentUser.CreateSubKey(RunKey);
-        if (key is null)
+        try
         {
-            return;
-        }
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true)
+                            ?? Registry.CurrentUser.CreateSubKey(RunKey);
+            if (key is null)
+            {
+                return;
+            }
 
-        if (!enabled)
+            if (!enabled)
+            {
+                key.DeleteValue(ValueName, throwOnMissingValue: false);
+                return;
+            }
+
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                return;
+            }
+
+            key.SetValue(ValueName, $"\"{exe}\" --autostart");
+        }
+        catch (Exception ex)
         {
-            key.DeleteValue(ValueName, throwOnMissingValue: false);
-            return;
+            throw new InvalidOperationException("Could not update Windows startup entry: " + ex.Message, ex);
         }
-
-        var exe = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(exe))
-        {
-            return;
-        }
-
-        key.SetValue(ValueName, $"\"{exe}\" --autostart");
     }
 }

@@ -1,8 +1,8 @@
 ﻿<Window x:Class="Proxilience.Setup.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Proxilience — установка"
-        Height="540" Width="660"
+        Title="Proxilience Setup"
+        Height="560" Width="680"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/Assets/logo.png">
@@ -14,51 +14,60 @@
         </Border>
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="Proxilience" FontSize="22" FontWeight="SemiBold" Foreground="White"/>
-          <TextBlock x:Name="HeaderSub" Text="Мастер установки" Foreground="#D1FAF5" Margin="0,2,0,0"/>
+          <TextBlock x:Name="HeaderSub" Text="Setup wizard" Foreground="#D1FAF5" Margin="0,2,0,0"/>
         </StackPanel>
       </StackPanel>
     </Border>
 
     <Border DockPanel.Dock="Bottom" Padding="24,16" BorderBrush="#D5DDE6" BorderThickness="0,1,0,0" Background="White">
       <DockPanel>
-        <TextBlock x:Name="StepLabel" Text="Шаг 1 из 3" Foreground="#6A7A8A" VerticalAlignment="Center"/>
+        <TextBlock x:Name="StepLabel" Text="Step 1 of 4" Foreground="#6A7A8A" VerticalAlignment="Center"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-          <Button x:Name="BackButton" Content="Назад" Style="{StaticResource BtnGhost}" Click="Back_Click" Margin="0,0,8,0" Visibility="Collapsed"/>
-          <Button x:Name="NextButton" Content="Далее" Style="{StaticResource Btn}" Click="Next_Click" MinWidth="110"/>
+          <Button x:Name="BackButton" Content="Back" Style="{StaticResource BtnGhost}" Click="Back_Click" Margin="0,0,8,0" Visibility="Collapsed"/>
+          <Button x:Name="NextButton" Content="Next" Style="{StaticResource Btn}" Click="Next_Click" MinWidth="110"/>
         </StackPanel>
       </DockPanel>
     </Border>
 
     <Grid Margin="28,24">
-      <StackPanel x:Name="PageWelcome">
-        <TextBlock Text="Добро пожаловать" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBlock TextWrapping="Wrap" Foreground="#6A7A8A" LineHeight="20"
-                   Text="Один клик — и Proxilience готов. Все нужные компоненты уже внутри установщика, ничего дополнительно скачивать не нужно."/>
+      <StackPanel x:Name="PageLanguage">
+        <TextBlock x:Name="LangTitle" Text="Language" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+        <TextBlock x:Name="LangSubtitle" Text="Choose your language" Foreground="#6A7A8A" Margin="0,0,0,6"/>
+        <TextBlock x:Name="LangHint" TextWrapping="Wrap" Foreground="#6A7A8A" Margin="0,0,0,14"
+                   Text="This becomes the default language for Proxilience."/>
+        <ListBox x:Name="LanguageList" Height="280" BorderBrush="#D5DDE6" BorderThickness="1"
+                 DisplayMemberPath="NativeName" SelectionChanged="LanguageList_OnSelectionChanged"/>
+      </StackPanel>
+
+      <StackPanel x:Name="PageWelcome" Visibility="Collapsed">
+        <TextBlock x:Name="WelcomeTitle" Text="Welcome" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+        <TextBlock x:Name="WelcomeBody" TextWrapping="Wrap" Foreground="#6A7A8A" LineHeight="20"
+                   Text="One click and Proxilience is ready."/>
         <Border Margin="0,18,0,0" Background="#E5F6F3" CornerRadius="10" Padding="14">
           <StackPanel>
-            <TextBlock FontWeight="SemiBold" Foreground="#0F766E" Text="Что внутри"/>
-            <TextBlock Margin="0,6,0,0" Foreground="#0F766E" TextWrapping="Wrap"
-                       Text="• приложение Proxilience&#x0a;• все зависимости для работы&#x0a;• ярлыки и запись в «Программы и компоненты»"/>
+            <TextBlock x:Name="WelcomeInside" FontWeight="SemiBold" Foreground="#0F766E" Text="What's included"/>
+            <TextBlock x:Name="WelcomeBullets" Margin="0,6,0,0" Foreground="#0F766E" TextWrapping="Wrap"
+                       Text="• Proxilience app"/>
           </StackPanel>
         </Border>
-        <TextBlock Margin="0,14,0,0" Foreground="#6A7A8A" TextWrapping="Wrap"
-                   Text="Программу нужно запускать от имени администратора — Windows спросит разрешение сама."/>
+        <TextBlock x:Name="WelcomeAdmin" Margin="0,14,0,0" Foreground="#6A7A8A" TextWrapping="Wrap"
+                   Text="The app must run as administrator."/>
       </StackPanel>
 
       <StackPanel x:Name="PageOptions" Visibility="Collapsed">
-        <TextBlock Text="Куда установить" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16"/>
-        <TextBlock Text="Папка" Foreground="#6A7A8A" FontSize="11" Margin="0,0,0,4"/>
+        <TextBlock x:Name="OptionsTitle" Text="Install location" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16"/>
+        <TextBlock x:Name="OptionsFolder" Text="Folder" Foreground="#6A7A8A" FontSize="11" Margin="0,0,0,4"/>
         <DockPanel Margin="0,0,0,16">
-          <Button DockPanel.Dock="Right" Content="Обзор" Style="{StaticResource BtnGhost}" MinWidth="72" Margin="8,0,0,0" Click="Browse_Click"/>
+          <Button x:Name="BrowseButton" DockPanel.Dock="Right" Content="Browse" Style="{StaticResource BtnGhost}" MinWidth="72" Margin="8,0,0,0" Click="Browse_Click"/>
           <TextBox x:Name="PathBox" Height="34" Padding="10,7" VerticalContentAlignment="Center"/>
         </DockPanel>
-        <CheckBox x:Name="DesktopShortcut" Content="Ярлык на рабочем столе" IsChecked="True" Margin="0,0,0,10"/>
-        <CheckBox x:Name="StartMenuShortcut" Content="Ярлык в меню Пуск" IsChecked="True" Margin="0,0,0,10"/>
-        <CheckBox x:Name="LaunchAfter" Content="Запустить Proxilience после установки" IsChecked="True"/>
+        <CheckBox x:Name="DesktopShortcut" Content="Desktop shortcut" IsChecked="True" Margin="0,0,0,10"/>
+        <CheckBox x:Name="StartMenuShortcut" Content="Start menu shortcut" IsChecked="True" Margin="0,0,0,10"/>
+        <CheckBox x:Name="LaunchAfter" Content="Launch Proxilience after install" IsChecked="True"/>
       </StackPanel>
 
       <StackPanel x:Name="PageInstall" Visibility="Collapsed">
-        <TextBlock x:Name="InstallTitle" Text="Установка…" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+        <TextBlock x:Name="InstallTitle" Text="Installing…" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
         <TextBlock x:Name="InstallStatus" TextWrapping="Wrap" Foreground="#6A7A8A" Margin="0,0,0,16"/>
         <ProgressBar x:Name="Progress" Height="10" Minimum="0" Maximum="100" Value="0"/>
         <Border Margin="0,16,0,0" Background="#F5F8FA" CornerRadius="10" Padding="12">

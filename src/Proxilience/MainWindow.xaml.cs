@@ -8,6 +8,7 @@ using System.Windows.Data;
 using Microsoft.Win32;
 using Proxilience.Models;
 using Proxilience.Services;
+using Proxilience.Shared;
 using Brush = System.Windows.Media.Brush;
 using Clipboard = System.Windows.Clipboard;
 using MessageBox = System.Windows.MessageBox;
@@ -28,6 +29,9 @@ public partial class MainWindow : Window
     private bool _syncingPassword;
     private bool _syncingProtocol;
     private bool _syncingProfile;
+    private bool _syncingLanguage;
+    private bool _uiReady;
+    private bool _persisting;
     private bool _exitRequested;
     private bool _reconnectInFlight;
     private int _reconnectAttempt;
@@ -43,6 +47,15 @@ public partial class MainWindow : Window
         _config.EnsureMigrated();
         EnsureProxyDefaults(_config.Proxy);
         ProxyEndpointParser.Normalize(_config.Proxy);
+
+        if (string.IsNullOrWhiteSpace(_config.UiLanguage))
+        {
+            _config.UiLanguage = LanguageStore.Load("en");
+        }
+
+        Loc.Set(_config.UiLanguage);
+        LanguageStore.Save(Loc.Code);
+
         DataContext = _config;
         VersionText.Text = AppUpdater.CurrentVersion;
 
@@ -50,9 +63,15 @@ public partial class MainWindow : Window
         _logView.Filter = LogFilterPredicate;
         LogList.ItemsSource = _logView;
 
+        LanguageBox.ItemsSource = Loc.Languages;
+        _syncingLanguage = true;
+        LanguageBox.SelectedItem = Loc.Languages.FirstOrDefault(l => l.Code == Loc.Code) ?? Loc.Languages[0];
+        _syncingLanguage = false;
+
         SyncPasswordBox();
         SyncProtocolBox();
         SyncProfileBox();
+        ApplyLocalization();
 
         _engine.LogReceived += line => Dispatcher.Invoke(() => AppendLog(line));
         _engine.StateChanged += () => Dispatcher.Invoke(RefreshUiState);
@@ -63,13 +82,14 @@ public partial class MainWindow : Window
         _tray.StopRequested += () => Dispatcher.Invoke(StopFromTray);
         _tray.ExitRequested += () => Dispatcher.Invoke(ExitFromTray);
         _tray.Show();
-        _tray.SetStatus(false, "Proxilience · стоп");
+        _tray.SetStatus(false, Loc.T("app.tray.tip.stop"));
 
         RefreshUiState();
-        AppendLog("Готов");
+        AppendLog(Loc.T("app.ready"));
 
         Loaded += async (_, _) =>
         {
+            _uiReady = true;
             if (!_config.OnboardingCompleted)
             {
                 var onboarding = new OnboardingWindow(_config) { Owner = this };
@@ -78,7 +98,8 @@ public partial class MainWindow : Window
                 SyncPasswordBox();
                 SyncProtocolBox();
                 SyncProfileBox();
-                AutostartService.SetEnabled(_config.StartWithWindows);
+                TrySetAutostart(_config.StartWithWindows);
+                ApplyLocalization();
                 RefreshUiState();
             }
 
@@ -94,7 +115,7 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized && _config.MinimizeToTray)
         {
             Hide();
-            _tray.Balloon("Proxilience", "Свёрнуто в трей");
+            _tray.Balloon("Proxilience", Loc.T("app.tray.minimized"));
         }
     }
 
@@ -104,7 +125,7 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             Hide();
-            _tray.Balloon("Proxilience", "Работает в трее. Выход — из меню иконки.");
+            _tray.Balloon("Proxilience", Loc.T("app.tray.running"));
             return;
         }
 
@@ -124,7 +145,7 @@ public partial class MainWindow : Window
     private void StopFromTray()
     {
         _engine.Stop();
-        AppendLog("Остановлено");
+        AppendLog(Loc.T("app.stopped"));
         RefreshUiState();
     }
 
@@ -210,7 +231,7 @@ public partial class MainWindow : Window
     {
         if (_config.Profiles.Count <= 1)
         {
-            MessageBox.Show(this, "Нужен хотя бы один профиль.", "Proxilience",
+            MessageBox.Show(this, Loc.T("app.profile.needOne"), "Proxilience",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -235,7 +256,7 @@ public partial class MainWindow : Window
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         Persist();
-        AppendLog("Сохранено");
+        AppendLog(Loc.T("app.saved"));
     }
 
     private async void StartButton_Click(object sender, RoutedEventArgs e) => await StartInternalAsync();
@@ -244,8 +265,52 @@ public partial class MainWindow : Window
     {
         _reconnectAttempt = 0;
         _engine.Stop();
-        AppendLog("Остановлено");
+        AppendLog(Loc.T("app.stopped"));
         Banner.Visibility = Visibility.Collapsed;
+        RefreshUiState();
+    }
+
+    private void Autostart_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_uiReady)
+        {
+            return;
+        }
+
+        try
+        {
+            TrySetAutostart(_config.StartWithWindows);
+            SaveConfigOnly();
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, danger: true);
+            AppendLog(ex.Message, "error");
+        }
+    }
+
+    private void SettingsToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_uiReady)
+        {
+            return;
+        }
+
+        SaveConfigOnly();
+    }
+
+    private void LanguageBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingLanguage || !_uiReady || LanguageBox.SelectedItem is not Loc.Lang lang)
+        {
+            return;
+        }
+
+        Loc.Set(lang.Code);
+        _config.UiLanguage = Loc.Code;
+        LanguageStore.Save(Loc.Code);
+        ApplyLocalization();
+        SaveConfigOnly();
         RefreshUiState();
     }
 
@@ -455,7 +520,7 @@ public partial class MainWindow : Window
 
         text += Environment.NewLine + $"--- Proxilience {AppUpdater.CurrentVersion} / {Environment.OSVersion} ---";
         Clipboard.SetText(text);
-        AppendLog("Лог скопирован");
+        AppendLog(Loc.T("app.log.copied"));
     }
 
     private void LogFilter_Changed(object sender, SelectionChangedEventArgs e)
@@ -482,12 +547,6 @@ public partial class MainWindow : Window
         };
     }
 
-    private void Autostart_Changed(object sender, RoutedEventArgs e)
-    {
-        AutostartService.SetEnabled(_config.StartWithWindows);
-        Persist();
-    }
-
     private void ResetOnboarding_Click(object sender, RoutedEventArgs e)
     {
         _config.OnboardingCompleted = false;
@@ -498,7 +557,8 @@ public partial class MainWindow : Window
         SyncPasswordBox();
         SyncProtocolBox();
         SyncProfileBox();
-        AutostartService.SetEnabled(_config.StartWithWindows);
+        TrySetAutostart(_config.StartWithWindows);
+        ApplyLocalization();
         RefreshUiState();
     }
 
@@ -507,21 +567,21 @@ public partial class MainWindow : Window
         RefreshUiState();
         if (!_config.AutoReconnect)
         {
-            ShowBanner("Прокси остановился. Включите автопереподключение или нажмите Старт.", danger: true);
+            ShowBanner(Loc.T("app.reconnect.off"), danger: true);
             return;
         }
 
         if (_reconnectInFlight || _reconnectAttempt >= 5)
         {
-            ShowBanner("Не удалось переподключиться автоматически. Нажмите Старт ещё раз.", danger: true);
+            ShowBanner(Loc.T("app.reconnect.fail"), danger: true);
             return;
         }
 
         _reconnectInFlight = true;
         _reconnectAttempt++;
         var delay = Math.Min(8000, 1000 * _reconnectAttempt);
-        ShowBanner($"Сбой — переподключение через {delay / 1000} с (попытка {_reconnectAttempt}/5)…");
-        AppendLog($"Автопереподключение {_reconnectAttempt}/5…", "error");
+        ShowBanner(string.Format(Loc.T("app.reconnect.try"), delay / 1000, _reconnectAttempt));
+        AppendLog($"Reconnect {_reconnectAttempt}/5…", "error");
         try
         {
             await Task.Delay(delay);
@@ -552,9 +612,8 @@ public partial class MainWindow : Window
                     return;
                 }
 
-                MessageBox.Show(this,
-                    "Proxilience нужно запускать от имени администратора.\nРазрешите запрос Windows и откройте программу снова.",
-                    "Proxilience", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, Loc.T("app.admin.need"), "Proxilience",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
                 _exitRequested = true;
                 Close();
                 return;
@@ -584,21 +643,71 @@ public partial class MainWindow : Window
 
     private void Persist()
     {
-        PersistFieldsToActive();
-        AutostartService.SetEnabled(_config.StartWithWindows);
-        _store.Save(_config);
+        if (_persisting)
+        {
+            return;
+        }
+
+        _persisting = true;
+        try
+        {
+            PersistFieldsToActive(rebindUi: false);
+            TrySetAutostart(_config.StartWithWindows);
+            _store.Save(_config);
+        }
+        finally
+        {
+            _persisting = false;
+        }
     }
 
-    private void PersistFieldsToActive()
+    private void SaveConfigOnly()
     {
-        _config.Proxy.Password = PasswordBox.Password;
-        NormalizeProxyFields();
+        if (_persisting)
+        {
+            return;
+        }
+
+        _persisting = true;
+        try
+        {
+            if (PasswordBox is not null)
+            {
+                _config.Proxy.Password = PasswordBox.Password;
+            }
+
+            _config.SyncActiveProfileFromProxy();
+            _store.Save(_config);
+        }
+        finally
+        {
+            _persisting = false;
+        }
+    }
+
+    private static void TrySetAutostart(bool enabled)
+    {
+        AutostartService.SetEnabled(enabled);
+    }
+
+    private void PersistFieldsToActive(bool rebindUi = true)
+    {
+        if (PasswordBox is not null)
+        {
+            _config.Proxy.Password = PasswordBox.Password;
+        }
+
+        NormalizeProxyFields(rebindUi);
         _config.SyncActiveProfileFromProxy();
     }
 
-    private void NormalizeProxyFields()
+    private void NormalizeProxyFields(bool rebindUi = true)
     {
-        _config.Proxy.Password = PasswordBox.Password;
+        if (PasswordBox is not null)
+        {
+            _config.Proxy.Password = PasswordBox.Password;
+        }
+
         ProxyEndpointParser.Normalize(_config.Proxy);
         if (_config.Proxy.Protocol == ProxyProtocol.Socks5)
         {
@@ -610,9 +719,64 @@ public partial class MainWindow : Window
         }
 
         SyncPasswordBox();
-        DataContext = null;
-        DataContext = _config;
-        SyncProtocolBox();
+        if (rebindUi)
+        {
+            // Avoid rebinding while a control event is on the stack — that crashed Settings toggles.
+            DataContext = null;
+            DataContext = _config;
+            SyncProtocolBox();
+        }
+    }
+
+    private void ApplyLocalization()
+    {
+        StartButton.Content = Loc.T("app.start");
+        StopButton.Content = Loc.T("app.stop");
+        TabProxy.Header = Loc.T("app.tab.proxy");
+        TabRules.Header = Loc.T("app.tab.rules");
+        TabBypass.Header = Loc.T("app.tab.bypass");
+        TabLog.Header = Loc.T("app.tab.log");
+        TabSettings.Header = Loc.T("app.tab.settings");
+        ProfileTitle.Text = Loc.T("app.profile");
+        BtnAddProfile.Content = Loc.T("app.profile.add");
+        BtnRemoveProfile.Content = Loc.T("app.profile.remove");
+        HostLabel.Text = Loc.T("app.host");
+        PortLabel.Text = Loc.T("app.port");
+        UserLabel.Text = Loc.T("app.user");
+        PassLabel.Text = Loc.T("app.pass");
+        ProtocolLabel.Text = Loc.T("app.protocol");
+        AllTrafficBox.Content = Loc.T("app.allTraffic");
+        BtnTestProxy.Content = Loc.T("app.test");
+        BtnSave.Content = Loc.T("app.save");
+        StateTitle.Text = Loc.T("app.state");
+        ReadyLabel.Text = Loc.T("app.readiness");
+        VersionLabel.Text = Loc.T("app.version");
+        BtnUpdateComponents.Content = Loc.T("app.update.components");
+        BtnCheckUpdate.Content = Loc.T("app.update.check");
+        RulesTitle.Text = Loc.T("app.rules.title");
+        RulesHint.Text = Loc.T("app.rules.hint");
+        BtnAddProcess.Content = Loc.T("app.rules.process");
+        BtnAddExe.Content = Loc.T("app.rules.exe");
+        BtnAddFolder.Content = Loc.T("app.rules.folder");
+        BtnImportRules.Content = Loc.T("app.rules.import");
+        BypassTitle.Text = Loc.T("app.bypass.title");
+        BypassHint.Text = Loc.T("app.bypass.hint");
+        BtnAddBypass.Content = Loc.T("app.bypass.add");
+        LogTitle.Text = Loc.T("app.log");
+        LogFilterAll.Content = Loc.T("app.log.all");
+        LogFilterErrors.Content = Loc.T("app.log.errors");
+        LogFilterInfo.Content = Loc.T("app.log.info");
+        BtnCopyLog.Content = Loc.T("app.log.copy");
+        BtnClearLog.Content = Loc.T("app.log.clear");
+        SettingsBehavior.Text = Loc.T("app.settings.behavior");
+        SettingsLanguageLabel.Text = Loc.T("app.settings.language");
+        AutostartBox.Content = Loc.T("app.settings.autostart");
+        AutostartHint.Text = Loc.T("app.settings.autostart.hint");
+        StartOnLaunchBox.Content = Loc.T("app.settings.startOnLaunch");
+        MinTrayBox.Content = Loc.T("app.settings.minTray");
+        CloseTrayBox.Content = Loc.T("app.settings.closeTray");
+        ReconnectBox.Content = Loc.T("app.settings.reconnect");
+        BtnOnboarding.Content = Loc.T("app.settings.onboarding");
     }
 
     private void SyncPasswordBox()
@@ -655,21 +819,21 @@ public partial class MainWindow : Window
         StartButton.IsEnabled = !running;
         StopButton.IsEnabled = running;
         ReadyText.Text = _downloader.IsInstalled()
-            ? "Всё готово к работе"
-            : "Компоненты подтянутся при первом старте";
-        SubtitleText.Text = _config.ProxyAllTraffic ? "весь трафик через прокси" : "прокси по правилам";
-        _tray.SetStatus(running, running ? "Proxilience · работает" : "Proxilience · стоп");
+            ? Loc.T("app.ready.ok")
+            : Loc.T("app.ready.pending");
+        SubtitleText.Text = _config.ProxyAllTraffic ? Loc.T("app.subtitle.all") : Loc.T("app.subtitle.rules");
+        _tray.SetStatus(running, running ? Loc.T("app.tray.tip.run") : Loc.T("app.tray.tip.stop"));
 
         if (running)
         {
-            StatusText.Text = "Работает";
+            StatusText.Text = Loc.T("app.status.running");
             StatusText.Foreground = (Brush)FindResource("Ok");
             StatusDot.Fill = (Brush)FindResource("Ok");
             StatusPill.Background = (Brush)FindResource("OkSoft");
         }
         else
         {
-            StatusText.Text = "Стоп";
+            StatusText.Text = Loc.T("app.status.stop");
             StatusText.Foreground = (Brush)FindResource("Muted");
             StatusDot.Fill = (Brush)FindResource("Muted");
             StatusPill.Background = (Brush)FindResource("Surface");
