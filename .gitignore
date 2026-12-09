@@ -1,0 +1,9 @@
+bin/
+obj/
+.build/
+dist/
+.vs/
+*.user
+Proxilience.exe
+Proxilience.Setup.exe
+assets/logo.jpg
