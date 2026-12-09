@@ -8,7 +8,7 @@
     <AssemblyName>Proxilience.Setup</AssemblyName>
     <RootNamespace>Proxilience.Setup</RootNamespace>
     <Product>Proxilience Setup</Product>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <ApplicationIcon>..\..\assets\logo.ico</ApplicationIcon>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
@@ -18,5 +18,8 @@
     <Resource Include="..\..\assets\logo.png">
       <Link>Assets\logo.png</Link>
     </Resource>
+    <!-- Built by build.ps1 before publish -->
+    <EmbeddedResource Include="Resources\payload.zip" Condition="Exists('Resources\payload.zip')"
+                      LogicalName="Proxilience.Setup.payload.zip" />
   </ItemGroup>
 </Project>

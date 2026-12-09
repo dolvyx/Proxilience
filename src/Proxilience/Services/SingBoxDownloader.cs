@@ -19,12 +19,11 @@ public sealed class SingBoxDownloader
 
     public SingBoxDownloader()
     {
-        EngineDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Proxilience",
-            "engine");
+        // Engine always lives next to the app (installer ships it in .\engine).
+        var appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        EngineDirectory = Path.Combine(appDir, "engine");
         Directory.CreateDirectory(EngineDirectory);
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Proxilience/1.0");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Proxilience/1.3");
         _http.Timeout = TimeSpan.FromMinutes(5);
     }
 
@@ -38,28 +37,26 @@ public sealed class SingBoxDownloader
             TryDelete(WintunPath);
         }
 
+        if (IsInstalled())
+        {
+            progress?.Report("Движок уже на месте.");
+            return;
+        }
+
         if (!File.Exists(ExecutablePath))
         {
             await DownloadSingBoxAsync(progress, ct);
-        }
-        else
-        {
-            progress?.Report("Движок sing-box уже установлен.");
         }
 
         if (!File.Exists(WintunPath))
         {
             await DownloadWintunAsync(progress, ct);
         }
-        else
-        {
-            progress?.Report("wintun.dll на месте.");
-        }
     }
 
     private async Task DownloadSingBoxAsync(IProgress<string>? progress, CancellationToken ct)
     {
-        progress?.Report("Ищу последний релиз sing-box…");
+        progress?.Report("Скачиваю движок sing-box…");
         using var releaseResponse = await _http.GetAsync(ReleaseApi, ct);
         releaseResponse.EnsureSuccessStatusCode();
 
@@ -81,14 +78,12 @@ public sealed class SingBoxDownloader
 
         if (string.IsNullOrWhiteSpace(assetUrl))
         {
-            throw new InvalidOperationException($"Не найден пакет {assetName} в релизе sing-box.");
+            throw new InvalidOperationException($"Не найден пакет {assetName}.");
         }
 
         var zipPath = Path.Combine(EngineDirectory, assetName);
-        progress?.Report($"Скачиваю {assetName}…");
         await DownloadFileAsync(assetUrl, zipPath, ct);
 
-        progress?.Report("Распаковываю sing-box…");
         var extractDir = Path.Combine(EngineDirectory, "extract-singbox");
         ResetDir(extractDir);
         ZipFile.ExtractToDirectory(zipPath, extractDir);
@@ -114,7 +109,7 @@ public sealed class SingBoxDownloader
 
     private async Task DownloadWintunAsync(IProgress<string>? progress, CancellationToken ct)
     {
-        progress?.Report("Скачиваю официальный wintun.dll (нужен для TUN)…");
+        progress?.Report("Скачиваю wintun.dll…");
         var zipPath = Path.Combine(EngineDirectory, "wintun.zip");
         await DownloadFileAsync(WintunUrl, zipPath, ct);
 
@@ -131,8 +126,7 @@ public sealed class SingBoxDownloader
         };
 
         var dll = Directory.EnumerateFiles(extractDir, "wintun.dll", SearchOption.AllDirectories)
-                      .FirstOrDefault(p => p.Contains(Path.Combine("bin", archFolder), StringComparison.OrdinalIgnoreCase)
-                                           || p.Contains($"\\{archFolder}\\", StringComparison.OrdinalIgnoreCase)
+                      .FirstOrDefault(p => p.Contains($"\\{archFolder}\\", StringComparison.OrdinalIgnoreCase)
                                            || p.Contains($"/{archFolder}/", StringComparison.OrdinalIgnoreCase))
                   ?? Directory.EnumerateFiles(extractDir, "wintun.dll", SearchOption.AllDirectories).FirstOrDefault()
                   ?? throw new InvalidOperationException("В архиве wintun нет wintun.dll.");

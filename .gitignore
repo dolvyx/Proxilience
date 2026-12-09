@@ -6,4 +6,6 @@ dist/
 *.user
 Proxilience.exe
 Proxilience.Setup.exe
+Proxilience/
+src/Proxilience.Setup/Resources/payload.zip
 assets/logo.jpg
