@@ -13,6 +13,7 @@ public sealed class ProxyEngine : IDisposable
     private Process? _process;
     private readonly string _runtimeDir;
     private readonly string _logPath;
+    private bool _userStop;
 
     public ProxyEngine()
     {
@@ -31,6 +32,7 @@ public sealed class ProxyEngine : IDisposable
 
     public event Action<string>? LogReceived;
     public event Action? StateChanged;
+    public event Action? UnexpectedExit;
 
     public async Task StartAsync(AppConfig config, IProgress<string>? progress = null, CancellationToken ct = default)
     {
@@ -80,26 +82,9 @@ public sealed class ProxyEngine : IDisposable
         startInfo.ArgumentList.Add("-D");
         startInfo.ArgumentList.Add(_downloader.EngineDirectory);
 
+        _userStop = false;
         _process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        _process.OutputDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                AppendEngineLog(e.Data);
-            }
-        };
-        _process.ErrorDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                AppendEngineLog(e.Data);
-            }
-        };
-        _process.Exited += (_, _) =>
-        {
-            LogReceived?.Invoke("Движок остановлен");
-            StateChanged?.Invoke();
-        };
+        WireProcessHandlers(_process);
 
         if (!_process.Start())
         {
@@ -140,6 +125,7 @@ public sealed class ProxyEngine : IDisposable
 
     public void Stop()
     {
+        _userStop = true;
         try
         {
             if (_process is { HasExited: false })
@@ -184,26 +170,9 @@ public sealed class ProxyEngine : IDisposable
         startInfo.ArgumentList.Add("-D");
         startInfo.ArgumentList.Add(_downloader.EngineDirectory);
 
+        _userStop = false;
         _process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        _process.OutputDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                AppendEngineLog(e.Data);
-            }
-        };
-        _process.ErrorDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                AppendEngineLog(e.Data);
-            }
-        };
-        _process.Exited += (_, _) =>
-        {
-            LogReceived?.Invoke("Движок остановлен");
-            StateChanged?.Invoke();
-        };
+        WireProcessHandlers(_process);
 
         if (!_process.Start())
         {
@@ -229,6 +198,34 @@ public sealed class ProxyEngine : IDisposable
                 $"sing-box снова упал (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + tail)}\n" +
                 "Открой Диспетчер устройств → Сетевые адаптеры и удали «Wintun» / «Proxilience», затем Старт.");
         }
+    }
+
+    private void WireProcessHandlers(Process process)
+    {
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (!string.IsNullOrWhiteSpace(e.Data))
+            {
+                AppendEngineLog(e.Data);
+            }
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (!string.IsNullOrWhiteSpace(e.Data))
+            {
+                AppendEngineLog(e.Data);
+            }
+        };
+        process.Exited += (_, _) =>
+        {
+            var unexpected = !_userStop;
+            LogReceived?.Invoke(unexpected ? "Движок упал" : "Движок остановлен");
+            StateChanged?.Invoke();
+            if (unexpected)
+            {
+                UnexpectedExit?.Invoke();
+            }
+        };
     }
 
     private async Task CleanupOrphansAsync(IProgress<string>? progress, CancellationToken ct)

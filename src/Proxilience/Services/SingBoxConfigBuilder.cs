@@ -100,6 +100,8 @@ public static class SingBoxConfigBuilder
             }
         };
 
+        AddBypassRules(routeRules, config.BypassHosts);
+
         // HTTP CONNECT doesn't carry UDP — send UDP direct (or use SOCKS5 for full proxy).
         if (config.Proxy.Protocol == ProxyProtocol.Http)
         {
@@ -196,6 +198,63 @@ public static class SingBoxConfigBuilder
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void AddBypassRules(JsonArray routeRules, IEnumerable<string> bypassHosts)
+    {
+        var domains = new JsonArray();
+        var suffixes = new JsonArray();
+        var cidrs = new JsonArray();
+
+        foreach (var raw in bypassHosts)
+        {
+            var item = (raw ?? string.Empty).Trim();
+            if (item.Length == 0 || item.StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (LooksLikeCidrOrIp(item))
+            {
+                cidrs.Add(item.Contains('/') ? item : item + "/32");
+                continue;
+            }
+
+            if (item.StartsWith('.'))
+            {
+                suffixes.Add(item.TrimStart('.'));
+            }
+            else if (item.StartsWith("*."))
+            {
+                suffixes.Add(item[2..]);
+            }
+            else
+            {
+                domains.Add(item);
+                suffixes.Add(item);
+            }
+        }
+
+        if (domains.Count > 0)
+        {
+            routeRules.Add(new JsonObject { ["domain"] = domains, ["outbound"] = "direct" });
+        }
+
+        if (suffixes.Count > 0)
+        {
+            routeRules.Add(new JsonObject { ["domain_suffix"] = suffixes, ["outbound"] = "direct" });
+        }
+
+        if (cidrs.Count > 0)
+        {
+            routeRules.Add(new JsonObject { ["ip_cidr"] = cidrs, ["outbound"] = "direct" });
+        }
+    }
+
+    private static bool LooksLikeCidrOrIp(string value)
+    {
+        var host = value.Contains('/') ? value.Split('/')[0] : value;
+        return System.Net.IPAddress.TryParse(host, out _);
     }
 
     private static string NormalizePath(string path)

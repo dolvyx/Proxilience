@@ -99,6 +99,24 @@ if (Test-Path $portable) { Remove-Item $portable -Recurse -Force }
 Copy-Item $payload $portable -Recurse
 Copy-Item (Join-Path $portable "Proxilience.exe") (Join-Path $Root "Proxilience.exe") -Force
 
+$cert = $env:PROXILIENCE_CERT
+if ($cert -and (Test-Path $cert)) {
+  Write-Host "==> Signing Setup (PROXILIENCE_CERT)"
+  $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+  if (-not $signtool) {
+    Write-Host "    signtool.exe not found — skip signing" -ForegroundColor Yellow
+  }
+  else {
+    $setupExe = Join-Path $Root "Proxilience.Setup.exe"
+    $pwdArg = @()
+    if ($env:PROXILIENCE_CERT_PASSWORD) {
+      $pwdArg = @("/p", $env:PROXILIENCE_CERT_PASSWORD)
+    }
+    & signtool.exe sign /fd SHA256 /f $cert @pwdArg /tr http://timestamp.digicert.com /td SHA256 $setupExe
+    & signtool.exe sign /fd SHA256 /f $cert @pwdArg /tr http://timestamp.digicert.com /td SHA256 (Join-Path $Root "Proxilience.exe")
+  }
+}
+
 Remove-Item (Join-Path $Root "dist") -Recurse -Force -ErrorAction SilentlyContinue
 
 $setupSize = [math]::Round((Get-Item (Join-Path $Root "Proxilience.Setup.exe")).Length / 1MB, 1)
