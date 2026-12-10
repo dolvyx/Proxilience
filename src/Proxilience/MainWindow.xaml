@@ -2,290 +2,318 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Proxilience"
-        Height="760" Width="980"
-        MinHeight="620" MinWidth="860"
+        Height="760" Width="1000"
+        MinHeight="620" MinWidth="880"
         WindowStartupLocation="CenterScreen"
         StateChanged="Window_StateChanged"
         Closing="Window_Closing"
+        Background="{StaticResource Bg}"
         Icon="pack://application:,,,/Assets/logo.png">
-  <DockPanel Margin="16">
-    <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="Auto"/>
-      </Grid.ColumnDefinitions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Border Width="40" Height="40" CornerRadius="10" ClipToBounds="True" Margin="0,0,12,0">
-          <Image Source="pack://application:,,,/Assets/logo.png" Stretch="UniformToFill"/>
-        </Border>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Proxilience" FontSize="20" FontWeight="SemiBold"/>
-          <TextBlock x:Name="SubtitleText" Text="умный прокси для Windows" Foreground="{StaticResource Muted}" Margin="0,1,0,0"/>
-        </StackPanel>
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-        <Border x:Name="StatusPill" CornerRadius="999" Padding="10,6" Background="{StaticResource OkSoft}" Margin="0,0,10,0">
-          <StackPanel Orientation="Horizontal">
-            <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Ok}" Margin="0,0,7,0" VerticalAlignment="Center"/>
-            <TextBlock x:Name="StatusText" Text="Стоп" FontWeight="SemiBold" Foreground="{StaticResource Ok}" FontSize="12"/>
+  <DockPanel>
+    <!-- Top chrome -->
+    <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,8">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Width="3" Height="28" Background="{StaticResource Accent}" Margin="0,0,10,0" CornerRadius="1"/>
+          <Border Width="28" Height="28" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="{StaticResource Line}" BorderThickness="1">
+            <Image Source="pack://application:,,,/Assets/logo.png" Stretch="UniformToFill"/>
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="Proxilience" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="  ·  OPS" FontFamily="{StaticResource MonoFont}" FontSize="11"
+                         Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="2,2,0,0"/>
+            </StackPanel>
+            <TextBlock x:Name="SubtitleText" Text="proxy by rules" Foreground="{StaticResource Muted}"
+                       FontFamily="{StaticResource MonoFont}" FontSize="11" Margin="0,2,0,0"/>
           </StackPanel>
-        </Border>
-        <Button x:Name="StartButton" Content="Старт" Style="{StaticResource Btn}" Click="StartButton_Click" MinWidth="84" Margin="0,0,8,0"/>
-        <Button x:Name="StopButton" Content="Стоп" Style="{StaticResource BtnDanger}" Click="StopButton_Click" IsEnabled="False" MinWidth="72"/>
-      </StackPanel>
-    </Grid>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="StatusPill" CornerRadius="2" Padding="8,5" Background="{StaticResource SurfaceRaised}"
+                  BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal">
+              <Rectangle x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource Muted}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+              <TextBlock x:Name="StatusText" Text="Stopped" FontFamily="{StaticResource MonoFont}"
+                         FontWeight="Medium" Foreground="{StaticResource Muted}" FontSize="11"/>
+            </StackPanel>
+          </Border>
+          <Button x:Name="StartButton" Content="Start" Style="{StaticResource Btn}" Click="StartButton_Click" MinWidth="80" Margin="0,0,6,0"/>
+          <Button x:Name="StopButton" Content="Stop" Style="{StaticResource BtnDanger}" Click="StopButton_Click" IsEnabled="False" MinWidth="68"/>
+        </StackPanel>
+      </Grid>
+    </Border>
 
-    <Border x:Name="Banner" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="10" Padding="12,10" Margin="0,0,0,12"
-            Background="{StaticResource WarnSoft}" BorderBrush="#FEDF89" BorderThickness="1">
+    <Border x:Name="Banner" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="0" Padding="12,8"
+            Background="{StaticResource WarnSoft}" BorderBrush="{StaticResource Accent}" BorderThickness="0,0,0,1">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource BtnGhost}" Height="28" Width="32" Padding="0" Click="BannerDismiss_Click"/>
-        <TextBlock x:Name="BannerText" TextWrapping="Wrap" Foreground="{StaticResource Warn}" VerticalAlignment="Center"/>
+        <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource BtnGhost}" Height="26" Width="28" Padding="0" Click="BannerDismiss_Click"/>
+        <TextBlock x:Name="BannerText" TextWrapping="Wrap" Foreground="{StaticResource Warn}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="12" VerticalAlignment="Center"/>
       </DockPanel>
     </Border>
 
-    <TabControl x:Name="MainTabs">
-      <TabItem x:Name="TabProxy" Header="Proxy">
-        <Grid Margin="0,12,0,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="1.2*"/>
-            <ColumnDefinition Width="12"/>
-            <ColumnDefinition Width="0.9*"/>
-          </Grid.ColumnDefinitions>
-          <Border Style="{StaticResource Card}">
-            <StackPanel>
-              <DockPanel Margin="0,0,0,12">
-                <TextBlock x:Name="ProfileTitle" Text="Profile" Style="{StaticResource H2}" Margin="0"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                  <Button x:Name="BtnAddProfile" Content="+ profile" Style="{StaticResource BtnGhost}" Height="30" Margin="0,0,6,0" Click="AddProfile_Click"/>
-                  <Button x:Name="BtnRemoveProfile" Content="Delete" Style="{StaticResource BtnDanger}" Height="30" Click="RemoveProfile_Click"/>
-                </StackPanel>
-              </DockPanel>
-              <ComboBox x:Name="ProfileBox" DisplayMemberPath="Name" SelectionChanged="ProfileBox_OnSelectionChanged" Margin="0,0,0,14"/>
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="10"/>
-                  <ColumnDefinition Width="110"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="10"/>
-                  <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="10"/>
-                  <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="10"/>
-                  <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
-                  <RowDefinition Height="Auto"/><RowDefinition Height="10"/><RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
+    <DockPanel Margin="12">
+      <TabControl x:Name="MainTabs">
+        <TabItem x:Name="TabProxy" Header="Proxy">
+          <Grid Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1.25*"/>
+              <ColumnDefinition Width="8"/>
+              <ColumnDefinition Width="0.85*"/>
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Card}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                  <TextBlock x:Name="HostLabel" Text="Host / ip:port:user:pass" Style="{StaticResource Label}"/>
-                  <TextBox x:Name="HostBox" Text="{Binding Proxy.Host, UpdateSourceTrigger=PropertyChanged}" LostFocus="HostBox_OnLostFocus"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2">
-                  <TextBlock x:Name="PortLabel" Text="Port" Style="{StaticResource Label}"/>
-                  <TextBox Text="{Binding Proxy.Port, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-                <StackPanel Grid.Row="3">
-                  <TextBlock x:Name="UserLabel" Text="Username" Style="{StaticResource Label}"/>
-                  <TextBox Text="{Binding Proxy.Username, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-                <StackPanel Grid.Row="3" Grid.Column="2">
-                  <TextBlock x:Name="PassLabel" Text="Password" Style="{StaticResource Label}"/>
-                  <PasswordBox x:Name="PasswordBox" PasswordChanged="PasswordBox_OnPasswordChanged"/>
-                </StackPanel>
-                <StackPanel Grid.Row="6" Grid.ColumnSpan="3">
-                  <TextBlock x:Name="ProtocolLabel" Text="Protocol" Style="{StaticResource Label}"/>
-                  <ComboBox x:Name="ProtocolBox" SelectionChanged="ProtocolBox_OnSelectionChanged">
-                    <ComboBoxItem Content="HTTP" Tag="Http"/>
-                    <ComboBoxItem Content="SOCKS5" Tag="Socks5"/>
-                    <ComboBoxItem Content="WireGuard" Tag="WireGuard"/>
-                    <ComboBoxItem Content="Shadowsocks" Tag="Shadowsocks"/>
-                    <ComboBoxItem Content="VMess" Tag="Vmess"/>
-                    <ComboBoxItem Content="VLESS" Tag="Vless"/>
-                    <ComboBoxItem Content="Trojan" Tag="Trojan"/>
-                  </ComboBox>
-                </StackPanel>
-                <StackPanel x:Name="ExtraFieldsPanel" Grid.Row="8" Grid.ColumnSpan="3" Visibility="Collapsed">
-                  <TextBlock x:Name="ExtraHint" Text="Protocol fields" Style="{StaticResource Label}"/>
-                  <TextBox x:Name="UuidBox" Text="{Binding Proxy.Uuid, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
-                           ToolTip="UUID / Shadowsocks method"/>
-                  <TextBox Text="{Binding Proxy.SsMethod, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
-                           ToolTip="Shadowsocks method"/>
-                  <TextBox Text="{Binding Proxy.Sni, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
-                           ToolTip="SNI"/>
-                  <TextBox Text="{Binding Proxy.WgPrivateKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
-                           ToolTip="WireGuard PrivateKey"/>
-                  <TextBox Text="{Binding Proxy.WgPublicKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
-                           ToolTip="WireGuard Peer PublicKey"/>
-                  <TextBox Text="{Binding Proxy.WgPresharedKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
-                           ToolTip="WireGuard PresharedKey"/>
-                  <TextBox Text="{Binding Proxy.WgLocalAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
-                           ToolTip="WireGuard Address"/>
-                </StackPanel>
-                <CheckBox x:Name="AllTrafficBox" Grid.Row="10" Grid.ColumnSpan="3" Content="All traffic through proxy"
-                          FontWeight="SemiBold" IsChecked="{Binding ProxyAllTraffic}"/>
-                <StackPanel Grid.Row="12" Grid.ColumnSpan="3" Orientation="Horizontal">
-                  <Button x:Name="BtnTestProxy" Content="Test proxy" Style="{StaticResource Btn}" Click="TestProxy_Click" Margin="0,0,8,0"/>
-                  <Button x:Name="BtnPasteProxy" Content="Paste" Style="{StaticResource BtnGhost}" Click="PasteProxy_Click" Margin="0,0,8,0"/>
-                  <Button x:Name="BtnImportProxy" Content="Import…" Style="{StaticResource BtnGhost}" Click="ImportProxy_Click" Margin="0,0,8,0"/>
-                  <Button x:Name="BtnSave" Content="Save" Style="{StaticResource BtnGhost}" Click="SaveButton_Click"/>
-                </StackPanel>
-              </Grid>
-            </StackPanel>
-          </Border>
-          <Border Grid.Column="2" Style="{StaticResource Card}">
-            <StackPanel>
-              <TextBlock x:Name="StateTitle" Text="Status" Style="{StaticResource H2}"/>
-              <TextBlock x:Name="ReadyLabel" Text="Readiness" Style="{StaticResource Label}"/>
-              <TextBlock x:Name="ReadyText" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
-              <TextBlock x:Name="VersionLabel" Text="Version" Style="{StaticResource Label}"/>
-              <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
-              <TextBlock x:Name="TestResultText" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{StaticResource Muted}"/>
-              <Button x:Name="BtnUpdateComponents" Content="Update components" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="EnsureEngineButton_Click" Margin="0,0,0,8"/>
-              <Button x:Name="BtnCheckUpdate" Content="Check for updates" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="CheckUpdate_Click" Margin="0,0,0,8"/>
-              <Button x:Name="BtnDiagnose" Content="Run diagnostics" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="Diagnose_Click"/>
-            </StackPanel>
-          </Border>
-        </Grid>
-      </TabItem>
-
-      <TabItem x:Name="TabRules" Header="Rules">
-        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-          <DockPanel>
-            <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
-              <TextBlock x:Name="RulesTitle" Text="Who to proxy" Style="{StaticResource H2}" Margin="0"/>
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="BtnAddProcess" Content="+ process" Style="{StaticResource BtnGhost}" Height="30" Click="AddProcess_Click" Margin="0,0,6,0"/>
-                <Button x:Name="BtnAddExe" Content="+ exe" Style="{StaticResource BtnGhost}" Height="30" Click="AddExeButton_Click" Margin="0,0,6,0"/>
-                <Button x:Name="BtnAddFolder" Content="+ folder" Style="{StaticResource BtnGhost}" Height="30" Click="AddFolderButton_Click" Margin="0,0,6,0"/>
-                <Button x:Name="BtnImportRules" Content="Import" Style="{StaticResource BtnGhost}" Height="30" Click="ImportRules_Click"/>
-              </StackPanel>
-            </Grid>
-            <TextBlock x:Name="RulesHint" DockPanel.Dock="Top" Text="Needed when all traffic is off."
-                       Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,10"/>
-            <ListView x:Name="RulesList" ItemsSource="{Binding Rules}" BorderThickness="0" Background="Transparent">
-              <ListView.View>
-                <GridView>
-                  <GridViewColumn Width="36">
-                    <GridViewColumn.CellTemplate>
-                      <DataTemplate>
-                        <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                      </DataTemplate>
-                    </GridViewColumn.CellTemplate>
-                  </GridViewColumn>
-                  <GridViewColumn x:Name="ColRuleType" Header="Type" Width="64" DisplayMemberBinding="{Binding KindLabel}"/>
-                  <GridViewColumn x:Name="ColRulePath" Header="Path" Width="560" DisplayMemberBinding="{Binding Path=Path}"/>
-                  <GridViewColumn Width="70">
-                    <GridViewColumn.CellTemplate>
-                      <DataTemplate>
-                        <Button Content="×" Style="{StaticResource BtnDanger}" Height="26" Width="32" Padding="0"
-                                Click="RemoveRuleButton_Click" Tag="{Binding}"/>
-                      </DataTemplate>
-                    </GridViewColumn.CellTemplate>
-                  </GridViewColumn>
-                </GridView>
-              </ListView.View>
-            </ListView>
-          </DockPanel>
-        </Border>
-      </TabItem>
-
-      <TabItem x:Name="TabBypass" Header="Bypass">
-        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-              <TextBlock x:Name="BypassTitle" Text="Direct access" Style="{StaticResource H2}"/>
-              <TextBlock x:Name="BypassHint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,10"
-                         Text="Domains and IP/CIDR bypass the proxy."/>
-              <DockPanel>
-                <Button x:Name="BtnAddBypass" DockPanel.Dock="Right" Content="Add" Style="{StaticResource Btn}" Height="34" MinWidth="96" Margin="8,0,0,0" Click="AddBypass_Click"/>
-                <TextBox x:Name="BypassInput" Height="34"/>
-              </DockPanel>
-            </StackPanel>
-            <ListBox x:Name="BypassList" ItemsSource="{Binding BypassHosts}" BorderThickness="0" Background="Transparent">
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <DockPanel Margin="0,0,0,6">
-                    <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource BtnDanger}" Height="26" Width="32" Padding="0"
-                            Click="RemoveBypass_Click" Tag="{Binding}"/>
-                    <TextBlock Text="{Binding}" VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas" FontSize="12"/>
+                  <DockPanel Margin="0,0,0,8">
+                    <TextBlock x:Name="ProfileTitle" Text="Profile" Style="{StaticResource H2}" Margin="0"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                      <Button x:Name="BtnAddProfile" Content="+ profile" Style="{StaticResource BtnGhost}" Height="28" Margin="0,0,6,0" Click="AddProfile_Click"/>
+                      <Button x:Name="BtnRemoveProfile" Content="Delete" Style="{StaticResource BtnDanger}" Height="28" Click="RemoveProfile_Click"/>
+                    </StackPanel>
                   </DockPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-          </DockPanel>
-        </Border>
-      </TabItem>
-
-      <TabItem x:Name="TabLog" Header="Log">
-        <Border Style="{StaticResource Card}" Padding="0" Margin="0,12,0,0">
-          <DockPanel>
-            <Border DockPanel.Dock="Top" Padding="14,12" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
-              <DockPanel>
-                <TextBlock x:Name="LogTitle" Text="Log" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                  <ComboBox x:Name="LogFilterBox" Width="120" Height="28" Margin="0,0,8,0" SelectionChanged="LogFilter_Changed">
-                    <ComboBoxItem x:Name="LogFilterAll" Content="All" Tag="all" IsSelected="True"/>
-                    <ComboBoxItem x:Name="LogFilterErrors" Content="Errors" Tag="error"/>
-                    <ComboBoxItem x:Name="LogFilterInfo" Content="Info" Tag="info"/>
-                  </ComboBox>
-                  <Button x:Name="BtnCopyLog" Content="Copy" Style="{StaticResource BtnGhost}" Height="28" Padding="10,0" Margin="0,0,6,0" Click="CopyLog_Click"/>
-                  <Button x:Name="BtnReportIssue" Content="Report" Style="{StaticResource BtnGhost}" Height="28" Padding="10,0" Margin="0,0,6,0" Click="ReportIssue_Click"/>
-                  <Button x:Name="BtnAddBypassHint" Content="+ bypass" Style="{StaticResource BtnGhost}" Height="28" Padding="10,0" Margin="0,0,6,0" Click="AddBypassFromLog_Click"/>
-                  <Button x:Name="BtnClearLog" Content="Clear" Style="{StaticResource BtnGhost}" Height="28" Padding="10,0" Click="ClearLogButton_Click"/>
+                  <ComboBox x:Name="ProfileBox" DisplayMemberPath="Name" SelectionChanged="ProfileBox_OnSelectionChanged" Margin="0,0,0,12"/>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="8"/>
+                      <ColumnDefinition Width="100"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="8"/>
+                      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="8"/>
+                      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="8"/>
+                      <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
+                      <RowDefinition Height="Auto"/><RowDefinition Height="8"/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                      <TextBlock x:Name="HostLabel" Text="Host / endpoint" Style="{StaticResource Label}"/>
+                      <TextBox x:Name="HostBox" Text="{Binding Proxy.Host, UpdateSourceTrigger=PropertyChanged}" LostFocus="HostBox_OnLostFocus"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock x:Name="PortLabel" Text="Port" Style="{StaticResource Label}"/>
+                      <TextBox Text="{Binding Proxy.Port, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="3">
+                      <TextBlock x:Name="UserLabel" Text="Username" Style="{StaticResource Label}"/>
+                      <TextBox Text="{Binding Proxy.Username, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="3" Grid.Column="2">
+                      <TextBlock x:Name="PassLabel" Text="Password" Style="{StaticResource Label}"/>
+                      <PasswordBox x:Name="PasswordBox" PasswordChanged="PasswordBox_OnPasswordChanged"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="6" Grid.ColumnSpan="3">
+                      <TextBlock x:Name="ProtocolLabel" Text="Protocol" Style="{StaticResource Label}"/>
+                      <ComboBox x:Name="ProtocolBox" SelectionChanged="ProtocolBox_OnSelectionChanged">
+                        <ComboBoxItem Content="HTTP" Tag="Http"/>
+                        <ComboBoxItem Content="SOCKS5" Tag="Socks5"/>
+                        <ComboBoxItem Content="WireGuard" Tag="WireGuard"/>
+                        <ComboBoxItem Content="Shadowsocks" Tag="Shadowsocks"/>
+                        <ComboBoxItem Content="VMess" Tag="Vmess"/>
+                        <ComboBoxItem Content="VLESS" Tag="Vless"/>
+                        <ComboBoxItem Content="Trojan" Tag="Trojan"/>
+                      </ComboBox>
+                    </StackPanel>
+                    <StackPanel x:Name="ExtraFieldsPanel" Grid.Row="8" Grid.ColumnSpan="3" Visibility="Collapsed">
+                      <TextBlock x:Name="ExtraHint" Text="Protocol fields" Style="{StaticResource Label}"/>
+                      <TextBox x:Name="UuidBox" Text="{Binding Proxy.Uuid, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                               ToolTip="UUID / Shadowsocks method"/>
+                      <TextBox Text="{Binding Proxy.SsMethod, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                               ToolTip="Shadowsocks method"/>
+                      <TextBox Text="{Binding Proxy.Sni, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                               ToolTip="SNI"/>
+                      <TextBox Text="{Binding Proxy.WgPrivateKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                               ToolTip="WireGuard PrivateKey"/>
+                      <TextBox Text="{Binding Proxy.WgPublicKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                               ToolTip="WireGuard Peer PublicKey"/>
+                      <TextBox Text="{Binding Proxy.WgPresharedKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                               ToolTip="WireGuard PresharedKey"/>
+                      <TextBox Text="{Binding Proxy.WgLocalAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                               ToolTip="WireGuard Address"/>
+                    </StackPanel>
+                    <CheckBox x:Name="AllTrafficBox" Grid.Row="10" Grid.ColumnSpan="3" Content="All traffic through proxy"
+                              FontWeight="SemiBold" IsChecked="{Binding ProxyAllTraffic}"/>
+                    <StackPanel Grid.Row="12" Grid.ColumnSpan="3" Orientation="Horizontal">
+                      <Button x:Name="BtnTestProxy" Content="Test" Style="{StaticResource Btn}" Click="TestProxy_Click" Margin="0,0,6,0"/>
+                      <Button x:Name="BtnPasteProxy" Content="Paste" Style="{StaticResource BtnGhost}" Click="PasteProxy_Click" Margin="0,0,6,0"/>
+                      <Button x:Name="BtnImportProxy" Content="Import…" Style="{StaticResource BtnGhost}" Click="ImportProxy_Click" Margin="0,0,6,0"/>
+                      <Button x:Name="BtnSave" Content="Save" Style="{StaticResource BtnGhost}" Click="SaveButton_Click"/>
+                    </StackPanel>
+                  </Grid>
                 </StackPanel>
-              </DockPanel>
+              </ScrollViewer>
             </Border>
-            <ScrollViewer x:Name="LogScroll" VerticalScrollBarVisibility="Auto" Background="{StaticResource LogBg}" Padding="10,8">
-              <ItemsControl x:Name="LogList">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Border Margin="0,0,0,6" CornerRadius="9" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10,8">
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="54"/>
-                          <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Time}" FontFamily="Cascadia Mono, Consolas" FontSize="11"
-                                   Foreground="{StaticResource LogTime}" VerticalAlignment="Top" Margin="0,1,0,0"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" LineHeight="18"/>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </DockPanel>
-        </Border>
-      </TabItem>
+            <Border Grid.Column="2" Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock x:Name="StateTitle" Text="Status" Style="{StaticResource H2}"/>
+                <TextBlock x:Name="ReadyLabel" Text="Readiness" Style="{StaticResource Label}"/>
+                <TextBlock x:Name="ReadyText" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
+                           FontFamily="{StaticResource MonoFont}" FontSize="12" Margin="0,0,0,10"/>
+                <TextBlock x:Name="VersionLabel" Text="Version" Style="{StaticResource Label}"/>
+                <TextBlock x:Name="VersionText" Foreground="{StaticResource Accent}"
+                           FontFamily="{StaticResource MonoFont}" FontSize="12" Margin="0,0,0,10"/>
+                <TextBlock x:Name="TestResultText" TextWrapping="Wrap" Margin="0,0,0,12"
+                           Foreground="{StaticResource Muted}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+                <Button x:Name="BtnUpdateComponents" Content="Update components" Style="{StaticResource BtnGhost}" HorizontalAlignment="Stretch" Click="EnsureEngineButton_Click" Margin="0,0,0,6"/>
+                <Button x:Name="BtnCheckUpdate" Content="Check for updates" Style="{StaticResource BtnGhost}" HorizontalAlignment="Stretch" Click="CheckUpdate_Click" Margin="0,0,0,6"/>
+                <Button x:Name="BtnDiagnose" Content="Run diagnostics" Style="{StaticResource BtnGhost}" HorizontalAlignment="Stretch" Click="Diagnose_Click"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </TabItem>
 
-      <TabItem x:Name="TabSettings" Header="Settings">
-        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-          <StackPanel>
-            <TextBlock x:Name="SettingsBehavior" Text="Behavior" Style="{StaticResource H2}"/>
-            <TextBlock x:Name="SettingsLanguageLabel" Text="Language" Style="{StaticResource Label}"/>
-            <ComboBox x:Name="LanguageBox" DisplayMemberPath="NativeName" Margin="0,0,0,14"
-                      SelectionChanged="LanguageBox_OnSelectionChanged"/>
-            <CheckBox x:Name="AutostartBox" Content="Start with Windows" IsChecked="{Binding StartWithWindows}" Margin="0,0,0,10"
-                      Click="Autostart_Click"/>
-            <TextBlock x:Name="AutostartHint" Text="After sign-in Windows will ask for administrator permission."
-                       Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,12" TextWrapping="Wrap"/>
-            <CheckBox x:Name="StartOnLaunchBox" Content="Start proxy when the app opens" IsChecked="{Binding StartProxyOnLaunch}" Margin="0,0,0,10"
-                      Click="SettingsToggle_Click"/>
-            <CheckBox x:Name="MinTrayBox" Content="Minimize to tray" IsChecked="{Binding MinimizeToTray}" Margin="0,0,0,10"
-                      Click="SettingsToggle_Click"/>
-            <CheckBox x:Name="CloseTrayBox" Content="Close hides to tray" IsChecked="{Binding CloseToTray}" Margin="0,0,0,10"
-                      Click="SettingsToggle_Click"/>
-            <CheckBox x:Name="ReconnectBox" Content="Auto-reconnect on failure" IsChecked="{Binding AutoReconnect}" Margin="0,0,0,12"
-                      Click="SettingsToggle_Click"/>
-            <TextBlock x:Name="LogLevelLabel" Text="Engine log level" Style="{StaticResource Label}"/>
-            <ComboBox x:Name="LogLevelBox" Margin="0,0,0,16" SelectionChanged="LogLevelBox_OnSelectionChanged">
-              <ComboBoxItem Content="info" Tag="info"/>
-              <ComboBoxItem Content="warn" Tag="warn"/>
-              <ComboBoxItem Content="error" Tag="error"/>
-              <ComboBoxItem Content="debug" Tag="debug"/>
-            </ComboBox>
-            <Button x:Name="BtnOnboarding" Content="Show quick start again" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="ResetOnboarding_Click"/>
-          </StackPanel>
-        </Border>
-      </TabItem>
-    </TabControl>
+        <TabItem x:Name="TabRules" Header="Rules">
+          <Border Style="{StaticResource Card}" Margin="0,10,0,0" Padding="0">
+            <DockPanel>
+              <Border DockPanel.Dock="Top" Padding="12,10" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+                <DockPanel>
+                  <StackPanel>
+                    <TextBlock x:Name="RulesTitle" Text="Who to proxy" Style="{StaticResource H2}" Margin="0"/>
+                    <TextBlock x:Name="RulesHint" Text="Needed when all traffic is off."
+                               Foreground="{StaticResource Muted}" FontSize="11" FontFamily="{StaticResource MonoFont}"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="BtnAddProcess" Content="+ process" Style="{StaticResource BtnGhost}" Height="28" Click="AddProcess_Click" Margin="0,0,6,0"/>
+                    <Button x:Name="BtnAddExe" Content="+ exe" Style="{StaticResource BtnGhost}" Height="28" Click="AddExeButton_Click" Margin="0,0,6,0"/>
+                    <Button x:Name="BtnAddFolder" Content="+ folder" Style="{StaticResource BtnGhost}" Height="28" Click="AddFolderButton_Click" Margin="0,0,6,0"/>
+                    <Button x:Name="BtnImportRules" Content="Import" Style="{StaticResource BtnGhost}" Height="28" Click="ImportRules_Click"/>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <ListView x:Name="RulesList" ItemsSource="{Binding Rules}" Margin="4">
+                <ListView.View>
+                  <GridView>
+                    <GridViewColumn Width="36">
+                      <GridViewColumn.CellTemplate>
+                        <DataTemplate>
+                          <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                        </DataTemplate>
+                      </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn x:Name="ColRuleType" Header="Type" Width="72" DisplayMemberBinding="{Binding KindLabel}"/>
+                    <GridViewColumn x:Name="ColRulePath" Header="Path" Width="580" DisplayMemberBinding="{Binding Path=Path}"/>
+                    <GridViewColumn Width="56">
+                      <GridViewColumn.CellTemplate>
+                        <DataTemplate>
+                          <Button Content="×" Style="{StaticResource BtnDanger}" Height="24" Width="28" Padding="0"
+                                  Click="RemoveRuleButton_Click" Tag="{Binding}"/>
+                        </DataTemplate>
+                      </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                  </GridView>
+                </ListView.View>
+              </ListView>
+            </DockPanel>
+          </Border>
+        </TabItem>
+
+        <TabItem x:Name="TabBypass" Header="Bypass">
+          <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <TextBlock x:Name="BypassTitle" Text="Direct access" Style="{StaticResource H2}"/>
+                <TextBlock x:Name="BypassHint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11"
+                           FontFamily="{StaticResource MonoFont}" Margin="0,0,0,8"
+                           Text="Domains and IP/CIDR bypass the proxy."/>
+                <DockPanel>
+                  <Button x:Name="BtnAddBypass" DockPanel.Dock="Right" Content="Add" Style="{StaticResource Btn}" Height="30" MinWidth="80" Margin="8,0,0,0" Click="AddBypass_Click"/>
+                  <TextBox x:Name="BypassInput" Height="30"/>
+                </DockPanel>
+              </StackPanel>
+              <ListBox x:Name="BypassList" ItemsSource="{Binding BypassHosts}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel Margin="0,0,0,4">
+                      <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource BtnDanger}" Height="24" Width="28" Padding="0"
+                              Click="RemoveBypass_Click" Tag="{Binding}"/>
+                      <TextBlock Text="{Binding}" VerticalAlignment="Center" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+        </TabItem>
+
+        <TabItem x:Name="TabLog" Header="Log">
+          <Border Style="{StaticResource Card}" Padding="0" Margin="0,10,0,0">
+            <DockPanel>
+              <Border DockPanel.Dock="Top" Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Background="{StaticResource SurfaceRaised}">
+                <DockPanel>
+                  <TextBlock x:Name="LogTitle" Text="Log" FontWeight="SemiBold" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center"/>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <ComboBox x:Name="LogFilterBox" Width="100" Height="26" Margin="0,0,6,0" SelectionChanged="LogFilter_Changed">
+                      <ComboBoxItem x:Name="LogFilterAll" Content="All" Tag="all" IsSelected="True"/>
+                      <ComboBoxItem x:Name="LogFilterErrors" Content="Errors" Tag="error"/>
+                      <ComboBoxItem x:Name="LogFilterInfo" Content="Info" Tag="info"/>
+                    </ComboBox>
+                    <Button x:Name="BtnCopyLog" Content="Copy" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Margin="0,0,4,0" Click="CopyLog_Click"/>
+                    <Button x:Name="BtnReportIssue" Content="Report" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Margin="0,0,4,0" Click="ReportIssue_Click"/>
+                    <Button x:Name="BtnAddBypassHint" Content="+ bypass" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Margin="0,0,4,0" Click="AddBypassFromLog_Click"/>
+                    <Button x:Name="BtnClearLog" Content="Clear" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Click="ClearLogButton_Click"/>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <ScrollViewer x:Name="LogScroll" VerticalScrollBarVisibility="Auto" Background="{StaticResource LogBg}" Padding="8,6">
+                <ItemsControl x:Name="LogList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Margin="0,0,0,2" Padding="6,4" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="56"/>
+                            <ColumnDefinition Width="*"/>
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Time}" FontFamily="{StaticResource MonoFont}" FontSize="11"
+                                     Foreground="{StaticResource LogTime}" VerticalAlignment="Top"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
+                                     FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="16"
+                                     Foreground="{StaticResource Text}"/>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </TabItem>
+
+        <TabItem x:Name="TabSettings" Header="Settings">
+          <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+            <StackPanel>
+              <TextBlock x:Name="SettingsBehavior" Text="Behavior" Style="{StaticResource H2}"/>
+              <TextBlock x:Name="SettingsLanguageLabel" Text="Language" Style="{StaticResource Label}"/>
+              <ComboBox x:Name="LanguageBox" DisplayMemberPath="NativeName" Margin="0,0,0,12"
+                        SelectionChanged="LanguageBox_OnSelectionChanged"/>
+              <CheckBox x:Name="AutostartBox" Content="Start with Windows" IsChecked="{Binding StartWithWindows}" Margin="0,0,0,8"
+                        Click="Autostart_Click"/>
+              <TextBlock x:Name="AutostartHint" Text="After sign-in Windows will ask for administrator permission."
+                         Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,10" TextWrapping="Wrap"
+                         FontFamily="{StaticResource MonoFont}"/>
+              <CheckBox x:Name="StartOnLaunchBox" Content="Start proxy when the app opens" IsChecked="{Binding StartProxyOnLaunch}" Margin="0,0,0,8"
+                        Click="SettingsToggle_Click"/>
+              <CheckBox x:Name="MinTrayBox" Content="Minimize to tray" IsChecked="{Binding MinimizeToTray}" Margin="0,0,0,8"
+                        Click="SettingsToggle_Click"/>
+              <CheckBox x:Name="CloseTrayBox" Content="Close hides to tray" IsChecked="{Binding CloseToTray}" Margin="0,0,0,8"
+                        Click="SettingsToggle_Click"/>
+              <CheckBox x:Name="ReconnectBox" Content="Auto-reconnect on failure" IsChecked="{Binding AutoReconnect}" Margin="0,0,0,12"
+                        Click="SettingsToggle_Click"/>
+              <TextBlock x:Name="LogLevelLabel" Text="Engine log level" Style="{StaticResource Label}"/>
+              <ComboBox x:Name="LogLevelBox" Margin="0,0,0,14" SelectionChanged="LogLevelBox_OnSelectionChanged">
+                <ComboBoxItem Content="info" Tag="info"/>
+                <ComboBoxItem Content="warn" Tag="warn"/>
+                <ComboBoxItem Content="error" Tag="error"/>
+                <ComboBoxItem Content="debug" Tag="debug"/>
+              </ComboBox>
+              <Button x:Name="BtnOnboarding" Content="Show quick start again" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="ResetOnboarding_Click"/>
+            </StackPanel>
+          </Border>
+        </TabItem>
+      </TabControl>
+    </DockPanel>
   </DockPanel>
 </Window>

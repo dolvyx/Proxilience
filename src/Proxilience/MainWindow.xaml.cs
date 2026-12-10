@@ -928,13 +928,15 @@ public partial class MainWindow : Window
             StatusText.Foreground = (Brush)FindResource("Ok");
             StatusDot.Fill = (Brush)FindResource("Ok");
             StatusPill.Background = (Brush)FindResource("OkSoft");
+            StatusPill.BorderBrush = (Brush)FindResource("Ok");
         }
         else
         {
             StatusText.Text = Loc.T("app.status.stop");
             StatusText.Foreground = (Brush)FindResource("Muted");
             StatusDot.Fill = (Brush)FindResource("Muted");
-            StatusPill.Background = (Brush)FindResource("Surface");
+            StatusPill.Background = (Brush)FindResource("SurfaceRaised");
+            StatusPill.BorderBrush = (Brush)FindResource("Line");
         }
     }
 

@@ -5,74 +5,96 @@
         Height="560" Width="680"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Bg}"
         Icon="pack://application:,,,/Assets/logo.png">
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="#0F766E" Padding="24,20">
+    <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+            BorderThickness="0,0,0,1" Padding="16,14">
       <StackPanel Orientation="Horizontal">
-        <Border Width="48" Height="48" CornerRadius="12" Background="White" ClipToBounds="True" Margin="0,0,14,0">
+        <Border Width="3" Height="36" Background="{StaticResource Accent}" Margin="0,0,12,0" CornerRadius="1"/>
+        <Border Width="40" Height="40" CornerRadius="2" Background="{StaticResource Bg}" ClipToBounds="True"
+                Margin="0,0,12,0" BorderBrush="{StaticResource Line}" BorderThickness="1">
           <Image Source="pack://application:,,,/Assets/logo.png" Stretch="UniformToFill" Margin="2"/>
         </Border>
         <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Proxilience" FontSize="22" FontWeight="SemiBold" Foreground="White"/>
-          <TextBlock x:Name="HeaderSub" Text="Setup wizard" Foreground="#D1FAF5" Margin="0,2,0,0"/>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Proxilience" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
+            <TextBlock Text="  ·  SETUP" FontFamily="{StaticResource MonoFont}" FontSize="11"
+                       Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="2,2,0,0"/>
+          </StackPanel>
+          <TextBlock x:Name="HeaderSub" Text="Setup wizard" Foreground="{StaticResource Muted}"
+                     FontFamily="{StaticResource MonoFont}" FontSize="11" Margin="0,2,0,0"/>
         </StackPanel>
       </StackPanel>
     </Border>
 
-    <Border DockPanel.Dock="Bottom" Padding="24,16" BorderBrush="#D5DDE6" BorderThickness="0,1,0,0" Background="White">
+    <Border DockPanel.Dock="Bottom" Padding="16,12" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+            Background="{StaticResource Surface}">
       <DockPanel>
-        <TextBlock x:Name="StepLabel" Text="Step 1 of 4" Foreground="#6A7A8A" VerticalAlignment="Center"/>
+        <TextBlock x:Name="StepLabel" Text="Step 1 of 4" Foreground="{StaticResource Muted}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="11" VerticalAlignment="Center"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
           <Button x:Name="BackButton" Content="Back" Style="{StaticResource BtnGhost}" Click="Back_Click" Margin="0,0,8,0" Visibility="Collapsed"/>
-          <Button x:Name="NextButton" Content="Next" Style="{StaticResource Btn}" Click="Next_Click" MinWidth="110"/>
+          <Button x:Name="NextButton" Content="Next" Style="{StaticResource Btn}" Click="Next_Click" MinWidth="100"/>
         </StackPanel>
       </DockPanel>
     </Border>
 
-    <Grid Margin="28,24">
+    <Grid Margin="20,16">
       <StackPanel x:Name="PageLanguage">
-        <TextBlock x:Name="LangTitle" Text="Language" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBlock x:Name="LangSubtitle" Text="Choose your language" Foreground="#6A7A8A" Margin="0,0,0,6"/>
-        <TextBlock x:Name="LangHint" TextWrapping="Wrap" Foreground="#6A7A8A" Margin="0,0,0,14"
+        <TextBlock x:Name="LangTitle" Text="Language" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <TextBlock x:Name="LangSubtitle" Text="Choose your language" Foreground="{StaticResource Muted}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="12" Margin="0,0,0,4"/>
+        <TextBlock x:Name="LangHint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,12"
+                   FontFamily="{StaticResource MonoFont}" FontSize="11"
                    Text="This becomes the default language for Proxilience."/>
-        <ListBox x:Name="LanguageList" Height="280" BorderBrush="#D5DDE6" BorderThickness="1"
+        <ListBox x:Name="LanguageList" Height="280" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                 Background="#12171C" Foreground="{StaticResource Text}"
                  DisplayMemberPath="NativeName" SelectionChanged="LanguageList_OnSelectionChanged"/>
       </StackPanel>
 
       <StackPanel x:Name="PageWelcome" Visibility="Collapsed">
-        <TextBlock x:Name="WelcomeTitle" Text="Welcome" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBlock x:Name="WelcomeBody" TextWrapping="Wrap" Foreground="#6A7A8A" LineHeight="20"
+        <TextBlock x:Name="WelcomeTitle" Text="Welcome" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <TextBlock x:Name="WelcomeBody" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="18"
                    Text="One click and Proxilience is ready."/>
-        <Border Margin="0,18,0,0" Background="#E5F6F3" CornerRadius="10" Padding="14">
+        <Border Margin="0,14,0,0" Background="{StaticResource AccentSoft}" CornerRadius="2" Padding="12"
+                BorderBrush="{StaticResource Accent}" BorderThickness="1">
           <StackPanel>
-            <TextBlock x:Name="WelcomeInside" FontWeight="SemiBold" Foreground="#0F766E" Text="What's included"/>
-            <TextBlock x:Name="WelcomeBullets" Margin="0,6,0,0" Foreground="#0F766E" TextWrapping="Wrap"
+            <TextBlock x:Name="WelcomeInside" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="What's included"/>
+            <TextBlock x:Name="WelcomeBullets" Margin="0,6,0,0" Foreground="{StaticResource Text}" TextWrapping="Wrap"
+                       FontFamily="{StaticResource MonoFont}" FontSize="12"
                        Text="• Proxilience app"/>
           </StackPanel>
         </Border>
-        <TextBlock x:Name="WelcomeAdmin" Margin="0,14,0,0" Foreground="#6A7A8A" TextWrapping="Wrap"
+        <TextBlock x:Name="WelcomeAdmin" Margin="0,12,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                   FontFamily="{StaticResource MonoFont}" FontSize="11"
                    Text="The app must run as administrator."/>
       </StackPanel>
 
       <StackPanel x:Name="PageOptions" Visibility="Collapsed">
-        <TextBlock x:Name="OptionsTitle" Text="Install location" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16"/>
-        <TextBlock x:Name="OptionsFolder" Text="Folder" Foreground="#6A7A8A" FontSize="11" Margin="0,0,0,4"/>
-        <DockPanel Margin="0,0,0,16">
+        <TextBlock x:Name="OptionsTitle" Text="Install location" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <TextBlock x:Name="OptionsFolder" Text="Folder" Foreground="{StaticResource Muted}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="11" Margin="0,0,0,4"/>
+        <DockPanel Margin="0,0,0,14">
           <Button x:Name="BrowseButton" DockPanel.Dock="Right" Content="Browse" Style="{StaticResource BtnGhost}" MinWidth="72" Margin="8,0,0,0" Click="Browse_Click"/>
-          <TextBox x:Name="PathBox" Height="34" Padding="10,7" VerticalContentAlignment="Center"/>
+          <TextBox x:Name="PathBox" Height="30" Padding="8,5" VerticalContentAlignment="Center"/>
         </DockPanel>
-        <CheckBox x:Name="DesktopShortcut" Content="Desktop shortcut" IsChecked="True" Margin="0,0,0,10"/>
-        <CheckBox x:Name="StartMenuShortcut" Content="Start menu shortcut" IsChecked="True" Margin="0,0,0,10"/>
-        <CheckBox x:Name="LaunchAfter" Content="Launch Proxilience after install" IsChecked="True"/>
+        <CheckBox x:Name="DesktopShortcut" Content="Desktop shortcut" IsChecked="True" Margin="0,0,0,8" Foreground="{StaticResource Text}"/>
+        <CheckBox x:Name="StartMenuShortcut" Content="Start menu shortcut" IsChecked="True" Margin="0,0,0,8" Foreground="{StaticResource Text}"/>
+        <CheckBox x:Name="LaunchAfter" Content="Launch Proxilience after install" IsChecked="True" Foreground="{StaticResource Text}"/>
       </StackPanel>
 
       <StackPanel x:Name="PageInstall" Visibility="Collapsed">
-        <TextBlock x:Name="InstallTitle" Text="Installing…" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBlock x:Name="InstallStatus" TextWrapping="Wrap" Foreground="#6A7A8A" Margin="0,0,0,16"/>
-        <ProgressBar x:Name="Progress" Height="10" Minimum="0" Maximum="100" Value="0"/>
-        <Border Margin="0,16,0,0" Background="#F5F8FA" CornerRadius="10" Padding="12">
-          <TextBlock x:Name="InstallLog" FontFamily="Cascadia Mono, Consolas" FontSize="11"
-                     Foreground="#6A7A8A" TextWrapping="Wrap"/>
+        <TextBlock x:Name="InstallTitle" Text="Installing…" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <TextBlock x:Name="InstallStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="12" Margin="0,0,0,14"/>
+        <ProgressBar x:Name="Progress" Height="8" Minimum="0" Maximum="100" Value="0"
+                     Foreground="{StaticResource Accent}" Background="#12171C" BorderBrush="{StaticResource Line}"/>
+        <Border Margin="0,14,0,0" Background="#0A0C0E" CornerRadius="2" Padding="10"
+                BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <TextBlock x:Name="InstallLog" FontFamily="{StaticResource MonoFont}" FontSize="11"
+                     Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
         </Border>
       </StackPanel>
     </Grid>

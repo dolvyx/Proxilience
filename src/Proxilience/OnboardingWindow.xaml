@@ -5,32 +5,40 @@
         Height="420" Width="560"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Bg}"
         Icon="pack://application:,,,/Assets/logo.png">
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="{StaticResource Accent}" Padding="22,18">
-      <StackPanel>
-        <TextBlock Text="Proxilience" FontSize="20" FontWeight="SemiBold" Foreground="White"/>
-        <TextBlock x:Name="StepTitle" Text="Step 1" Foreground="#D1FAF5" Margin="0,4,0,0"/>
+    <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+            BorderThickness="0,0,0,1" Padding="16,14">
+      <StackPanel Orientation="Horizontal">
+        <Border Width="3" Height="28" Background="{StaticResource Accent}" Margin="0,0,12,0" CornerRadius="1"/>
+        <StackPanel>
+          <TextBlock Text="Proxilience" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
+          <TextBlock x:Name="StepTitle" Text="Step 1" Foreground="{StaticResource Accent}"
+                     FontFamily="{StaticResource MonoFont}" FontSize="11" Margin="0,4,0,0"/>
+        </StackPanel>
       </StackPanel>
     </Border>
-    <Border DockPanel.Dock="Bottom" Padding="22,14" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="White">
+    <Border DockPanel.Dock="Bottom" Padding="16,12" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+            Background="{StaticResource Surface}">
       <DockPanel>
         <Button x:Name="SkipButton" Content="Skip" Style="{StaticResource BtnGhost}" Click="Skip_Click"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
           <Button x:Name="BackButton" Content="Back" Style="{StaticResource BtnGhost}" Margin="0,0,8,0"
-                  Visibility="Collapsed" Click="Back_Click" MinWidth="88"/>
-          <Button x:Name="NextButton" Content="Next" Style="{StaticResource Btn}" Click="Next_Click" MinWidth="100"/>
+                  Visibility="Collapsed" Click="Back_Click" MinWidth="80"/>
+          <Button x:Name="NextButton" Content="Next" Style="{StaticResource Btn}" Click="Next_Click" MinWidth="96"/>
         </StackPanel>
       </DockPanel>
     </Border>
-    <Grid Margin="22,18">
+    <Grid Margin="16,14">
       <StackPanel x:Name="Step1">
-        <TextBlock x:Name="Step1Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" LineHeight="20" Margin="0,0,0,14"/>
+        <TextBlock x:Name="Step1Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="18" Margin="0,0,0,12"/>
         <TextBlock x:Name="HostLabel" Style="{StaticResource Label}"/>
         <TextBox x:Name="HostBox" Margin="0,0,0,10"/>
         <Grid>
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="120"/>
+            <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="120"/>
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock x:Name="UserLabel" Style="{StaticResource Label}"/>
@@ -43,12 +51,15 @@
         </Grid>
       </StackPanel>
       <StackPanel x:Name="Step2" Visibility="Collapsed">
-        <TextBlock x:Name="Step2Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" LineHeight="20" Margin="0,0,0,14"/>
+        <TextBlock x:Name="Step2Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="18" Margin="0,0,0,12"/>
         <CheckBox x:Name="AllTrafficBox" Margin="0,0,0,12"/>
-        <TextBlock x:Name="Step2More" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12"/>
+        <TextBlock x:Name="Step2More" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12"
+                   FontFamily="{StaticResource MonoFont}"/>
       </StackPanel>
       <StackPanel x:Name="Step3" Visibility="Collapsed">
-        <TextBlock x:Name="Step3Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" LineHeight="20" Margin="0,0,0,14"/>
+        <TextBlock x:Name="Step3Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
+                   FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="18" Margin="0,0,0,12"/>
         <CheckBox x:Name="AutostartBox" Margin="0,0,0,8"/>
         <CheckBox x:Name="StartOnLaunchBox" IsChecked="True"/>
       </StackPanel>
