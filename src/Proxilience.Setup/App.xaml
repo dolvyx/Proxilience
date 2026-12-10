@@ -3,38 +3,52 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
   <Application.Resources>
-    <SolidColorBrush x:Key="Bg" Color="#E9EEF2"/>
-    <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Line" Color="#D5DDE6"/>
-    <SolidColorBrush x:Key="Text" Color="#12202C"/>
-    <SolidColorBrush x:Key="Muted" Color="#6A7A8A"/>
-    <SolidColorBrush x:Key="Accent" Color="#0F766E"/>
-    <SolidColorBrush x:Key="AccentSoft" Color="#E5F6F3"/>
+    <SolidColorBrush x:Key="Bg" Color="#0E1114"/>
+    <SolidColorBrush x:Key="Surface" Color="#161B20"/>
+    <SolidColorBrush x:Key="Line" Color="#2A323A"/>
+    <SolidColorBrush x:Key="Text" Color="#E6EBEF"/>
+    <SolidColorBrush x:Key="Muted" Color="#8B97A3"/>
+    <SolidColorBrush x:Key="Accent" Color="#E5A117"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#2A2414"/>
+    <SolidColorBrush x:Key="AccentText" Color="#0E1114"/>
+
+    <FontFamily x:Key="UiFont">IBM Plex Sans, Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFont">IBM Plex Mono, Cascadia Mono, Consolas</FontFamily>
 
     <Style TargetType="Window">
       <Setter Property="Background" Value="{StaticResource Bg}"/>
-      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
     </Style>
 
+    <Style TargetType="TextBox">
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Background" Value="#12171C"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
     <Style x:Key="Btn" TargetType="Button">
       <Setter Property="Background" Value="{StaticResource Accent}"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Padding" Value="16,0"/>
-      <Setter Property="Height" Value="36"/>
+      <Setter Property="Padding" Value="14,0"/>
+      <Setter Property="Height" Value="32"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="2" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.92"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.9"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.35"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -49,7 +63,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{StaticResource Line}"
-                    BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                    BorderThickness="1" CornerRadius="2" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
