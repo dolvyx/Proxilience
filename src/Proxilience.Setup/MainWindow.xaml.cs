@@ -5,43 +5,90 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
+using Proxilience.Shared;
 
 namespace Proxilience.Setup;
 
 public partial class MainWindow : Window
 {
-    private const string AppVersion = "1.3.0";
+    private const string AppVersion = "1.5.0";
+    private const int TotalSteps = 4;
     private int _step;
     private string _installDir = string.Empty;
+    private bool _syncingLang;
 
     public MainWindow()
     {
         InitializeComponent();
+        Loc.Set("en");
         PathBox.Text = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs",
             "Proxilience");
+
+        LanguageList.ItemsSource = Loc.Languages;
+        _syncingLang = true;
+        LanguageList.SelectedItem = Loc.Languages[0];
+        _syncingLang = false;
+
+        ApplyLocalization();
         ShowStep(0);
+    }
+
+    private void LanguageList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingLang || LanguageList.SelectedItem is not Loc.Lang lang)
+        {
+            return;
+        }
+
+        Loc.Set(lang.Code);
+        ApplyLocalization();
+        ShowStep(_step);
     }
 
     private void ShowStep(int step)
     {
         _step = step;
-        PageWelcome.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
-        PageOptions.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
-        PageInstall.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
+        PageLanguage.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PageWelcome.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
+        PageOptions.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
+        PageInstall.Visibility = step == 3 ? Visibility.Visible : Visibility.Collapsed;
 
-        BackButton.Visibility = step is > 0 and < 2 ? Visibility.Visible : Visibility.Collapsed;
-        StepLabel.Text = $"Шаг {step + 1} из 3";
+        BackButton.Visibility = step is > 0 and < 3 ? Visibility.Visible : Visibility.Collapsed;
+        StepLabel.Text = string.Format(Loc.T("setup.step"), step + 1, TotalSteps);
         NextButton.Content = step switch
         {
-            0 => "Далее",
-            1 => "Установить",
-            _ => "Готово"
+            0 or 1 => Loc.T("setup.next"),
+            2 => Loc.T("setup.install"),
+            _ => Loc.T("setup.finish")
         };
-        HeaderSub.Text = step == 2 && Progress.Value >= 100 ? "Установка завершена" : "Мастер установки";
+        HeaderSub.Text = step == 3 && Progress.Value >= 100
+            ? Loc.T("setup.header.done")
+            : Loc.T("setup.header.wizard");
         NextButton.IsEnabled = true;
+    }
+
+    private void ApplyLocalization()
+    {
+        Title = "Proxilience Setup";
+        BackButton.Content = Loc.T("setup.back");
+        LangTitle.Text = Loc.T("setup.lang.title");
+        LangSubtitle.Text = Loc.T("setup.lang.subtitle");
+        LangHint.Text = Loc.T("setup.lang.hint");
+        WelcomeTitle.Text = Loc.T("setup.welcome.title");
+        WelcomeBody.Text = Loc.T("setup.welcome.body");
+        WelcomeInside.Text = Loc.T("setup.welcome.inside");
+        WelcomeBullets.Text = Loc.T("setup.welcome.bullets");
+        WelcomeAdmin.Text = Loc.T("setup.welcome.admin");
+        OptionsTitle.Text = Loc.T("setup.options.title");
+        OptionsFolder.Text = Loc.T("setup.options.folder");
+        BrowseButton.Content = Loc.T("setup.options.browse");
+        DesktopShortcut.Content = Loc.T("setup.options.desktop");
+        StartMenuShortcut.Content = Loc.T("setup.options.start");
+        LaunchAfter.Content = Loc.T("setup.options.launch");
     }
 
     private void Back_Click(object sender, RoutedEventArgs e)
@@ -56,15 +103,27 @@ public partial class MainWindow : Window
     {
         if (_step == 0)
         {
+            if (LanguageList.SelectedItem is Loc.Lang lang)
+            {
+                Loc.Set(lang.Code);
+            }
+
+            ApplyLocalization();
             ShowStep(1);
             return;
         }
 
         if (_step == 1)
         {
+            ShowStep(2);
+            return;
+        }
+
+        if (_step == 2)
+        {
             NextButton.IsEnabled = false;
             BackButton.Visibility = Visibility.Collapsed;
-            ShowStep(2);
+            ShowStep(3);
             await RunInstallAsync();
             return;
         }
@@ -103,7 +162,7 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "Папка установки",
+            Title = Loc.T("setup.options.folder"),
             InitialDirectory = PathBox.Text
         };
         if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
@@ -119,13 +178,13 @@ public partial class MainWindow : Window
             _installDir = PathBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(_installDir))
             {
-                throw new InvalidOperationException("Укажите папку установки.");
+                throw new InvalidOperationException(Loc.T("setup.path.required"));
             }
 
-            InstallTitle.Text = "Установка…";
-            InstallStatus.Text = "Распаковываю приложение и зависимости";
+            InstallTitle.Text = Loc.T("setup.progress");
+            InstallStatus.Text = Loc.T("setup.progress.copy");
             Progress.Value = 5;
-            Log("Подготовка…");
+            Log(Loc.T("setup.log.prep"));
 
             Directory.CreateDirectory(_installDir);
 
@@ -133,11 +192,11 @@ public partial class MainWindow : Window
                 Dispatcher.Invoke(() =>
                 {
                     Progress.Value = Math.Min(70, 5 + p * 0.65);
-                    InstallStatus.Text = "Копирую файлы…";
+                    InstallStatus.Text = Loc.T("setup.progress.files");
                 })));
 
             Progress.Value = 75;
-            Log("Файлы на месте");
+            Log(Loc.T("setup.log.files"));
 
             EnsureEnginePresent(_installDir);
             Progress.Value = 85;
@@ -145,16 +204,26 @@ public partial class MainWindow : Window
             var exePath = Path.Combine(_installDir, "Proxilience.exe");
             if (!File.Exists(exePath))
             {
-                throw new FileNotFoundException("После распаковки не найден Proxilience.exe.");
+                throw new FileNotFoundException(Loc.T("setup.missing.exe"));
             }
 
-            InstallStatus.Text = "Ярлыки и регистрация";
+            LanguageStore.Save(Loc.Code);
+            try
+            {
+                File.WriteAllText(Path.Combine(_installDir, "ui-language.txt"), Loc.Code, new UTF8Encoding(false));
+            }
+            catch
+            {
+                // AppData store is enough
+            }
+
+            InstallStatus.Text = Loc.T("setup.progress.shortcuts");
             if (DesktopShortcut.IsChecked == true)
             {
                 CreateShortcut(
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Proxilience.lnk"),
                     exePath);
-                Log("Ярлык: рабочий стол");
+                Log(Loc.T("setup.log.desktop"));
             }
 
             if (StartMenuShortcut.IsChecked == true)
@@ -165,28 +234,28 @@ public partial class MainWindow : Window
                     "Proxilience");
                 Directory.CreateDirectory(startDir);
                 CreateShortcut(Path.Combine(startDir, "Proxilience.lnk"), exePath);
-                CreateShortcut(Path.Combine(startDir, "Удалить Proxilience.lnk"),
+                CreateShortcut(Path.Combine(startDir, "Uninstall Proxilience.lnk"),
                     Path.Combine(_installDir, "Uninstall.cmd"));
-                Log("Ярлык: Пуск");
+                Log(Loc.T("setup.log.start"));
             }
 
             WriteUninstallCmd(_installDir, exePath);
             RegisterUninstall(_installDir, exePath);
             Progress.Value = 100;
 
-            InstallTitle.Text = "Готово";
-            InstallStatus.Text = "Proxilience установлен. Можно запускать.";
-            Log("OK — всё включено в установку (.NET, движок, приложение)");
+            InstallTitle.Text = Loc.T("setup.done.title");
+            InstallStatus.Text = Loc.T("setup.done.body");
+            Log(Loc.T("setup.log.ok"));
             NextButton.IsEnabled = true;
-            NextButton.Content = "Готово";
-            HeaderSub.Text = "Установка завершена";
+            NextButton.Content = Loc.T("setup.finish");
+            HeaderSub.Text = Loc.T("setup.header.done");
         }
         catch (Exception ex)
         {
-            InstallTitle.Text = "Ошибка";
+            InstallTitle.Text = Loc.T("setup.error");
             InstallStatus.Text = ex.Message;
             Log(ex.Message);
-            NextButton.Content = "Закрыть";
+            NextButton.Content = Loc.T("setup.close");
             NextButton.IsEnabled = true;
         }
     }
@@ -195,8 +264,7 @@ public partial class MainWindow : Window
     {
         var asm = Assembly.GetExecutingAssembly();
         using var stream = asm.GetManifestResourceStream("Proxilience.Setup.payload.zip")
-                           ?? throw new InvalidOperationException(
-                               "В установщике нет пакета приложения. Пересоберите через build.ps1.");
+                           ?? throw new InvalidOperationException(Loc.T("setup.missing.payload"));
 
         var tempZip = Path.Combine(Path.GetTempPath(), $"proxilience-payload-{Guid.NewGuid():N}.zip");
         try
@@ -231,12 +299,11 @@ public partial class MainWindow : Window
         var wintun = Path.Combine(engineDir, "wintun.dll");
         if (File.Exists(singBox) && File.Exists(wintun))
         {
-            Log("Движок: sing-box + wintun");
+            Log(Loc.T("setup.log.components"));
             return;
         }
 
-        throw new InvalidOperationException(
-            "В пакете нет движка (engine). Пересоберите установщик через build.ps1.");
+        throw new InvalidOperationException(Loc.T("setup.missing.components"));
     }
 
     private static void WriteUninstallCmd(string targetDir, string exePath)
@@ -291,7 +358,7 @@ public partial class MainWindow : Window
     private static void CreateShortcut(string lnkPath, string target)
     {
         var shellType = Type.GetTypeFromProgID("WScript.Shell")
-                        ?? throw new InvalidOperationException("WScript.Shell недоступен.");
+                        ?? throw new InvalidOperationException("WScript.Shell unavailable.");
         dynamic shell = Activator.CreateInstance(shellType)!;
         var shortcut = shell.CreateShortcut(lnkPath);
         shortcut.TargetPath = target;

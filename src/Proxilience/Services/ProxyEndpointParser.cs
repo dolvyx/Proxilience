@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Proxilience.Models;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -62,19 +63,18 @@ public static class ProxyEndpointParser
 
         if (string.IsNullOrWhiteSpace(settings.Host))
         {
-            throw new InvalidOperationException("Укажите хост прокси.");
+            throw new InvalidOperationException(Loc.T("svc.parse.hostRequired"));
         }
 
         // Still looks like an unparsed ip:port:user:pass blob.
         if (settings.Host.Count(c => c == ':') >= 2 && !IPAddress.TryParse(settings.Host, out _))
         {
-            throw new InvalidOperationException(
-                "Хост выглядит неверно. Вставьте либо host, либо строку вида ip:port:user:pass.");
+            throw new InvalidOperationException(Loc.T("svc.parse.hostAmbiguous"));
         }
 
         if (settings.Port is < 1 or > 65535)
         {
-            throw new InvalidOperationException("Порт прокси должен быть в диапазоне 1–65535.");
+            throw new InvalidOperationException(Loc.T("svc.parse.portRange"));
         }
     }
 
@@ -82,7 +82,7 @@ public static class ProxyEndpointParser
     {
         if (!int.TryParse(portText, out var port) || port is < 1 or > 65535)
         {
-            throw new InvalidOperationException($"Некорректный порт в строке прокси: {portText}");
+            throw new InvalidOperationException(string.Format(Loc.T("svc.parse.badPort"), portText));
         }
 
         settings.Host = host.Trim();

@@ -1,27 +1,44 @@
 # Proxilience
 
-Умный HTTP/SOCKS5 прокси для Windows. Для обычных пользователей — один установщик, без ручной установки .NET и движка.
+Smart HTTP/SOCKS5 proxy for Windows. End users need **one file**: the installer.
 
-## Что скачать
+## For users
 
-| Файл | Для кого |
-|------|----------|
-| **`Proxilience.Setup.exe`** | Обычная установка (рекомендуется) |
-| `Proxilience\` | Portable-папка целиком |
-| `Proxilience.exe` | Только вместе с папкой `engine` рядом |
+Download and run:
 
-## Установка
+`release/Proxilience.Setup.exe`
 
-1. Запусти `Proxilience.Setup.exe`
-2. Выбери папку (по умолчанию `%LocalAppData%\Programs\Proxilience`)
-3. Готово — внутри уже есть .NET runtime, sing-box и wintun
+It is a single self-contained executable (app + runtime + network components inside). No zip folder to unpack.
 
-При первом **Старте** Windows попросит права администратора (нужно для TUN).
+The app always runs as administrator (Windows shows the consent prompt).
 
-## Сборка
+## Languages
+
+Installer opens in **English** until a language is chosen. That choice becomes the app default.
+
+Supported: English, Russian, Spanish, German, Polish, Italian, French, Chinese (Simplified / Traditional), Japanese, Kazakh, Ukrainian, Portuguese (Brazil), Turkish, Korean, Dutch, Czech, Vietnamese.
+
+Change later in **Settings → Language**.
+
+## Features
+
+- Proxy profiles
+- Rules by exe / folder / running process + import
+- Domain / IP bypass
+- Proxy test before start
+- Tray, Windows autostart, auto-reconnect
+- Log filter + copy for support
+- Update check on GitHub
+- First-run quick start
+
+## Build
 
 ```powershell
 .\build.ps1
 ```
 
-Скрипт собирает self-contained приложение, скачивает движок, упаковывает всё в Setup.
+Output for users: `release\Proxilience.Setup.exe` only.
+
+Optional portable folder: `.\build.ps1 -Portable`
+
+Optional signing: set `PROXILIENCE_CERT` (+ `PROXILIENCE_CERT_PASSWORD`) then rebuild.

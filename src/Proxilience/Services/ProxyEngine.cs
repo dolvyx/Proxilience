@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Proxilience.Models;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -13,6 +14,7 @@ public sealed class ProxyEngine : IDisposable
     private Process? _process;
     private readonly string _runtimeDir;
     private readonly string _logPath;
+    private bool _userStop;
 
     public ProxyEngine()
     {
@@ -31,20 +33,21 @@ public sealed class ProxyEngine : IDisposable
 
     public event Action<string>? LogReceived;
     public event Action? StateChanged;
+    public event Action? UnexpectedExit;
 
     public async Task StartAsync(AppConfig config, IProgress<string>? progress = null, CancellationToken ct = default)
     {
         if (IsRunning)
         {
-            throw new InvalidOperationException("Прокси уже запущен.");
+            throw new InvalidOperationException(Loc.T("svc.engine.alreadyRunning"));
         }
 
         if (!Elevation.IsElevated())
         {
-            throw new InvalidOperationException("Для TUN нужны права администратора.");
+            throw new InvalidOperationException(Loc.T("svc.engine.needAdmin"));
         }
 
-        progress?.Report("Чищу старые процессы sing-box / TUN…");
+        progress?.Report(Loc.T("svc.engine.prep"));
         await CleanupOrphansAsync(progress, ct);
 
         await _downloader.EnsureInstalledAsync(progress, force: false, ct);
@@ -57,7 +60,9 @@ public sealed class ProxyEngine : IDisposable
         var enabledCount = config.Rules.Count(r => r.Enabled && !string.IsNullOrWhiteSpace(r.Path));
         var global = config.ProxyAllTraffic || enabledCount == 0;
         progress?.Report($"{config.Proxy.Protocol} → {config.Proxy.Host}:{config.Proxy.Port}");
-        progress?.Report(global ? "Режим: весь трафик" : $"Режим: {enabledCount} правил");
+        progress?.Report(global
+            ? Loc.T("svc.engine.modeAll")
+            : string.Format(Loc.T("svc.engine.modeRules"), enabledCount));
 
         await CheckConfigAsync(ct);
 
@@ -80,37 +85,20 @@ public sealed class ProxyEngine : IDisposable
         startInfo.ArgumentList.Add("-D");
         startInfo.ArgumentList.Add(_downloader.EngineDirectory);
 
+        _userStop = false;
         _process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        _process.OutputDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                AppendEngineLog(e.Data);
-            }
-        };
-        _process.ErrorDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                AppendEngineLog(e.Data);
-            }
-        };
-        _process.Exited += (_, _) =>
-        {
-            LogReceived?.Invoke("Движок остановлен");
-            StateChanged?.Invoke();
-        };
+        WireProcessHandlers(_process);
 
         if (!_process.Start())
         {
             _process.Dispose();
             _process = null;
-            throw new InvalidOperationException("Не удалось запустить sing-box.");
+            throw new InvalidOperationException(Loc.T("svc.engine.startFail"));
         }
 
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
-        LogReceived?.Invoke("TUN запущен");
+        LogReceived?.Invoke(Loc.T("svc.engine.started"));
         StateChanged?.Invoke();
 
         await Task.Delay(1500, ct);
@@ -126,20 +114,21 @@ public sealed class ProxyEngine : IDisposable
             if (tail.Contains("already exists", StringComparison.OrdinalIgnoreCase)
                 || tail.Contains("Cannot create a file", StringComparison.OrdinalIgnoreCase))
             {
-                progress?.Report("TUN занят — повторная очистка…");
+                progress?.Report(Loc.T("svc.engine.busy"));
                 await CleanupOrphansAsync(progress, ct);
                 await Task.Delay(2000, ct);
                 await StartFreshAsync(ct);
                 return;
             }
 
-            throw new InvalidOperationException(
-                $"sing-box завершился (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + StripAnsi(tail))}");
+            var detail = string.IsNullOrWhiteSpace(tail) ? "" : "\n" + StripAnsi(tail);
+            throw new InvalidOperationException(string.Format(Loc.T("svc.engine.exitCode"), code, detail));
         }
     }
 
     public void Stop()
     {
+        _userStop = true;
         try
         {
             if (_process is { HasExited: false })
@@ -150,7 +139,7 @@ public sealed class ProxyEngine : IDisposable
         }
         catch (Exception ex)
         {
-            LogReceived?.Invoke($"Стоп: {ex.Message}");
+            LogReceived?.Invoke(string.Format(Loc.T("svc.engine.stopErr"), ex.Message));
         }
         finally
         {
@@ -184,37 +173,20 @@ public sealed class ProxyEngine : IDisposable
         startInfo.ArgumentList.Add("-D");
         startInfo.ArgumentList.Add(_downloader.EngineDirectory);
 
+        _userStop = false;
         _process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        _process.OutputDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                AppendEngineLog(e.Data);
-            }
-        };
-        _process.ErrorDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                AppendEngineLog(e.Data);
-            }
-        };
-        _process.Exited += (_, _) =>
-        {
-            LogReceived?.Invoke("Движок остановлен");
-            StateChanged?.Invoke();
-        };
+        WireProcessHandlers(_process);
 
         if (!_process.Start())
         {
             _process.Dispose();
             _process = null;
-            throw new InvalidOperationException("Не удалось перезапустить sing-box.");
+            throw new InvalidOperationException(Loc.T("svc.engine.restartFail"));
         }
 
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
-        LogReceived?.Invoke("TUN запущен (повтор)");
+        LogReceived?.Invoke(Loc.T("svc.engine.startedRetry"));
         StateChanged?.Invoke();
 
         await Task.Delay(2000, ct);
@@ -225,17 +197,44 @@ public sealed class ProxyEngine : IDisposable
             _process.Dispose();
             _process = null;
             StateChanged?.Invoke();
-            throw new InvalidOperationException(
-                $"sing-box снова упал (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + tail)}\n" +
-                "Открой Диспетчер устройств → Сетевые адаптеры и удали «Wintun» / «Proxilience», затем Старт.");
+            var detail = string.IsNullOrWhiteSpace(tail) ? "" : "\n" + tail;
+            throw new InvalidOperationException(string.Format(Loc.T("svc.engine.crashAgain"), code, detail));
         }
+    }
+
+    private void WireProcessHandlers(Process process)
+    {
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (!string.IsNullOrWhiteSpace(e.Data))
+            {
+                AppendEngineLog(e.Data);
+            }
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (!string.IsNullOrWhiteSpace(e.Data))
+            {
+                AppendEngineLog(e.Data);
+            }
+        };
+        process.Exited += (_, _) =>
+        {
+            var unexpected = !_userStop;
+            LogReceived?.Invoke(unexpected ? Loc.T("svc.engine.unexpected") : Loc.T("svc.engine.stopped"));
+            StateChanged?.Invoke();
+            if (unexpected)
+            {
+                UnexpectedExit?.Invoke();
+            }
+        };
     }
 
     private async Task CleanupOrphansAsync(IProgress<string>? progress, CancellationToken ct)
     {
         KillOrphanSingBox();
         await Task.Delay(1200, ct);
-        progress?.Report("Очистка завершена");
+        progress?.Report(Loc.T("svc.engine.cleanupDone"));
     }
 
     private void KillOrphanSingBox()
@@ -296,7 +295,7 @@ public sealed class ProxyEngine : IDisposable
         check.ArgumentList.Add(ConfigPath);
 
         using var process = Process.Start(check)
-                            ?? throw new InvalidOperationException("Не удалось запустить sing-box check.");
+                            ?? throw new InvalidOperationException(Loc.T("svc.engine.checkFail"));
         var stdout = await process.StandardOutput.ReadToEndAsync(ct);
         var stderr = await process.StandardError.ReadToEndAsync(ct);
         await process.WaitForExitAsync(ct);
@@ -304,12 +303,11 @@ public sealed class ProxyEngine : IDisposable
         if (process.ExitCode != 0)
         {
             var detail = StripAnsi(string.Join("\n", new[] { stdout, stderr }.Where(s => !string.IsNullOrWhiteSpace(s))));
-            throw new InvalidOperationException(
-                "Конфиг невалиден:\n" +
-                (string.IsNullOrWhiteSpace(detail) ? $"код {process.ExitCode}" : detail.Trim()));
+            var body = string.IsNullOrWhiteSpace(detail) ? $"code {process.ExitCode}" : detail.Trim();
+            throw new InvalidOperationException(string.Format(Loc.T("svc.engine.badConfig"), body));
         }
 
-        LogReceived?.Invoke("Конфиг OK");
+        LogReceived?.Invoke(Loc.T("svc.engine.configOk"));
     }
 
     private void WriteConfigNoBom(string json)
