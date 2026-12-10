@@ -65,6 +65,8 @@ public partial class MainWindow : Window
 
         DataContext = _config;
         VersionText.Text = AppUpdater.CurrentVersion;
+        VersionPanelText.Text = AppUpdater.CurrentVersion;
+        ShowSection("proxy");
 
         _logView = CollectionViewSource.GetDefaultView(_log);
         _logView.Filter = LogFilterPredicate;
@@ -775,11 +777,14 @@ public partial class MainWindow : Window
     {
         StartButton.Content = Loc.T("app.start");
         StopButton.Content = Loc.T("app.stop");
-        TabProxy.Header = Loc.T("app.tab.proxy");
-        TabRules.Header = Loc.T("app.tab.rules");
-        TabBypass.Header = Loc.T("app.tab.bypass");
-        TabLog.Header = Loc.T("app.tab.log");
-        TabSettings.Header = Loc.T("app.tab.settings");
+        NavConfigLabel.Text = Loc.T("app.nav.config");
+        NavRuntimeLabel.Text = Loc.T("app.nav.runtime");
+        NavSystemLabel.Text = Loc.T("app.nav.system");
+        NavProxy.Content = Loc.T("app.tab.proxy");
+        NavRules.Content = Loc.T("app.tab.rules");
+        NavBypass.Content = Loc.T("app.tab.bypass");
+        NavLog.Content = Loc.T("app.tab.log");
+        NavSettings.Content = Loc.T("app.tab.settings");
         ProfileTitle.Text = Loc.T("app.profile");
         BtnAddProfile.Content = Loc.T("app.profile.add");
         BtnRemoveProfile.Content = Loc.T("app.profile.remove");
@@ -794,12 +799,12 @@ public partial class MainWindow : Window
         BtnImportProxy.Content = Loc.T("app.proxy.import");
         ExtraHint.Text = Loc.T("app.proxy.extra");
         BtnSave.Content = Loc.T("app.save");
-        StateTitle.Text = Loc.T("app.state");
         ReadyLabel.Text = Loc.T("app.readiness");
         VersionLabel.Text = Loc.T("app.version");
         BtnUpdateComponents.Content = Loc.T("app.update.components");
         BtnCheckUpdate.Content = Loc.T("app.update.check");
         BtnDiagnose.Content = Loc.T("app.diagnose");
+        StateTitle.Text = Loc.T("app.runtime");
         RulesTitle.Text = Loc.T("app.rules.title");
         RulesHint.Text = Loc.T("app.rules.hint");
         BtnAddProcess.Content = Loc.T("app.rules.process");
@@ -916,10 +921,14 @@ public partial class MainWindow : Window
 
         StartButton.IsEnabled = !running;
         StopButton.IsEnabled = running;
-        ReadyText.Text = _downloader.IsInstalled()
+        var ready = _downloader.IsInstalled()
             ? Loc.T("app.ready.ok")
             : Loc.T("app.ready.pending");
-        SubtitleText.Text = _config.ProxyAllTraffic ? Loc.T("app.subtitle.all") : Loc.T("app.subtitle.rules");
+        ReadyText.Text = ready;
+        StatusBarReady.Text = ready;
+        StatusBarEndpoint.Text = $"{_config.Proxy.Protocol} {_config.Proxy.Host}:{_config.Proxy.Port}";
+        StatusBarMode.Text = _config.ProxyAllTraffic ? Loc.T("app.subtitle.all") : Loc.T("app.subtitle.rules");
+        SubtitleText.Text = StatusBarMode.Text;
         _tray.SetStatus(running, running ? Loc.T("app.tray.tip.run") : Loc.T("app.tray.tip.stop"));
 
         if (running)
@@ -938,6 +947,34 @@ public partial class MainWindow : Window
             StatusPill.Background = (Brush)FindResource("SurfaceRaised");
             StatusPill.BorderBrush = (Brush)FindResource("Line");
         }
+    }
+
+    private void Nav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is string tag)
+        {
+            ShowSection(tag);
+        }
+    }
+
+    private void ShowSection(string section)
+    {
+        PanelProxy.Visibility = section == "proxy" ? Visibility.Visible : Visibility.Collapsed;
+        PanelRules.Visibility = section == "rules" ? Visibility.Visible : Visibility.Collapsed;
+        PanelBypass.Visibility = section == "bypass" ? Visibility.Visible : Visibility.Collapsed;
+        PanelLog.Visibility = section == "log" ? Visibility.Visible : Visibility.Collapsed;
+        PanelSettings.Visibility = section == "settings" ? Visibility.Visible : Visibility.Collapsed;
+
+        SetNavStyle(NavProxy, section == "proxy");
+        SetNavStyle(NavRules, section == "rules");
+        SetNavStyle(NavBypass, section == "bypass");
+        SetNavStyle(NavLog, section == "log");
+        SetNavStyle(NavSettings, section == "settings");
+    }
+
+    private void SetNavStyle(System.Windows.Controls.Button btn, bool active)
+    {
+        btn.Style = (Style)FindResource(active ? "NavBtnActive" : "NavBtn");
     }
 
     private void SetBusy(bool busy)
