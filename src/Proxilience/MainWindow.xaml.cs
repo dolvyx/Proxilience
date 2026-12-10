@@ -207,13 +207,13 @@ public partial class MainWindow : Window
         DataContext = _config;
         SyncPasswordBox();
         SyncProtocolBox();
-        AppendLog($"Профиль: {profile.Name}");
+        AppendLog(string.Format(Loc.T("app.profile.switched"), profile.Name));
     }
 
     private void AddProfile_Click(object sender, RoutedEventArgs e)
     {
         PersistFieldsToActive();
-        var name = $"Профиль {_config.Profiles.Count + 1}";
+        var name = string.Format(Loc.T("app.profile.defaultName"), _config.Profiles.Count + 1);
         var profile = new ProxyProfile { Name = name, Proxy = new ProxySettings() };
         EnsureProxyDefaults(profile.Proxy);
         _config.Profiles.Add(profile);
@@ -306,10 +306,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        Loc.Set(lang.Code);
+        Loc.SetAndNotify(lang.Code);
         _config.UiLanguage = Loc.Code;
         LanguageStore.Save(Loc.Code);
         ApplyLocalization();
+        foreach (var rule in _config.Rules)
+        {
+            rule.NotifyLabelsChanged();
+        }
+
         SaveConfigOnly();
         RefreshUiState();
     }
@@ -339,11 +344,12 @@ public partial class MainWindow : Window
         {
             PersistFieldsToActive();
             SetBusy(true);
-            TestResultText.Text = "Проверяю…";
+            TestResultText.Text = Loc.T("app.test.checking");
             var result = await ProxyTester.TestAsync(_config.Proxy);
             TestResultText.Text = result.Message;
             TestResultText.Foreground = (Brush)FindResource(result.Ok ? "Ok" : "Danger");
-            AppendLog(result.Ok ? $"Проверка: {result.Message}" : $"Проверка неудачна: {result.Message}",
+            AppendLog(
+                string.Format(Loc.T(result.Ok ? "app.test.ok" : "app.test.fail"), result.Message),
                 result.Ok ? "info" : "error");
             if (!result.Ok)
             {
@@ -377,7 +383,7 @@ public partial class MainWindow : Window
             if (info.HasUpdate && !string.IsNullOrWhiteSpace(info.Url))
             {
                 ShowBanner(info.Message);
-                var open = MessageBox.Show(this, info.Message + "\nОткрыть страницу релизов?",
+                var open = MessageBox.Show(this, info.Message + "\n" + Loc.T("app.update.openReleases"),
                     "Proxilience", MessageBoxButton.YesNo, MessageBoxImage.Information);
                 if (open == MessageBoxResult.Yes)
                 {
@@ -401,7 +407,7 @@ public partial class MainWindow : Window
 
     private void AddExeButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Executable (*.exe)|*.exe", Title = "EXE" };
+        var dialog = new OpenFileDialog { Filter = Loc.T("app.dialog.exeFilter"), Title = Loc.T("app.dialog.exe") };
         if (dialog.ShowDialog(this) == true)
         {
             AddRule(RuleKind.Executable, dialog.FileName);
@@ -410,7 +416,7 @@ public partial class MainWindow : Window
 
     private void AddFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Папка" };
+        var dialog = new OpenFolderDialog { Title = Loc.T("app.dialog.folder") };
         if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
         {
             AddRule(RuleKind.Folder, dialog.FolderName);
@@ -430,8 +436,8 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "Text (*.txt)|*.txt|All (*.*)|*.*",
-            Title = "Импорт правил"
+            Filter = Loc.T("app.dialog.textFilter"),
+            Title = Loc.T("app.dialog.import")
         };
         if (dialog.ShowDialog(this) != true)
         {
@@ -457,7 +463,7 @@ public partial class MainWindow : Window
             added++;
         }
 
-        AppendLog($"Импорт: +{added}");
+        AppendLog(string.Format(Loc.T("app.import.added"), added));
         Persist();
     }
 
@@ -515,7 +521,7 @@ public partial class MainWindow : Window
         var text = string.Join(Environment.NewLine, lines);
         if (string.IsNullOrWhiteSpace(text))
         {
-            text = "(пусто)";
+            text = Loc.T("app.log.empty");
         }
 
         text += Environment.NewLine + $"--- Proxilience {AppUpdater.CurrentVersion} / {Environment.OSVersion} ---";
@@ -581,7 +587,7 @@ public partial class MainWindow : Window
         _reconnectAttempt++;
         var delay = Math.Min(8000, 1000 * _reconnectAttempt);
         ShowBanner(string.Format(Loc.T("app.reconnect.try"), delay / 1000, _reconnectAttempt));
-        AppendLog($"Reconnect {_reconnectAttempt}/5…", "error");
+        AppendLog(string.Format(Loc.T("app.reconnect.log"), _reconnectAttempt), "error");
         try
         {
             await Task.Delay(delay);
@@ -777,6 +783,8 @@ public partial class MainWindow : Window
         CloseTrayBox.Content = Loc.T("app.settings.closeTray");
         ReconnectBox.Content = Loc.T("app.settings.reconnect");
         BtnOnboarding.Content = Loc.T("app.settings.onboarding");
+        ColRuleType.Header = Loc.T("app.rules.col.type");
+        ColRulePath.Header = Loc.T("app.rules.col.path");
     }
 
     private void SyncPasswordBox()
@@ -855,11 +863,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (text.Contains("error", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("FATAL", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("упал", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("завершился", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("неудач", StringComparison.OrdinalIgnoreCase))
+        if (LooksLikeError(text))
         {
             kind = "error";
         }
@@ -878,5 +882,42 @@ public partial class MainWindow : Window
 
         _logView.Refresh();
         LogScroll.ScrollToEnd();
+    }
+
+    private static bool LooksLikeError(string text)
+    {
+        if (text.Contains("error", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("FATAL", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("fail", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("exception", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Match localized engine/user-facing failure lines in the active language.
+        ReadOnlySpan<string> markers =
+        [
+            Loc.T("svc.engine.unexpected"),
+            Loc.T("svc.engine.startFail"),
+            Loc.T("svc.engine.restartFail"),
+            Loc.T("svc.engine.stopErr").Split('{')[0],
+            Loc.T("svc.engine.exitCode").Split('{')[0],
+            Loc.T("svc.engine.crashAgain").Split('{')[0],
+            Loc.T("app.test.fail").Split('{')[0],
+            Loc.T("app.reconnect.fail"),
+            Loc.T("app.reconnect.off"),
+            Loc.T("svc.upd.fail").Split('{')[0],
+        ];
+
+        foreach (var marker in markers)
+        {
+            if (!string.IsNullOrWhiteSpace(marker)
+                && text.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

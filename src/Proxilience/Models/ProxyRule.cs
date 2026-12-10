@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Proxilience.Shared;
 
 namespace Proxilience.Models;
 
@@ -34,9 +35,14 @@ public sealed class ProxyRule : INotifyPropertyChanged
         set => SetField(ref _note, value);
     }
 
-    public string KindLabel => Kind == RuleKind.Folder ? "Папка" : "EXE";
+    public string KindLabel => Kind == RuleKind.Folder
+        ? Loc.T("rule.kind.folder")
+        : Loc.T("rule.kind.exe");
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void NotifyLabelsChanged() =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(KindLabel)));
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {

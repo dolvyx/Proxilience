@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using Proxilience.Models;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -35,7 +36,6 @@ public static class ProxyTester
                             : new NetworkCredential(proxy.Username, proxy.Password ?? string.Empty)
                     },
                     UseProxy = true,
-                    // Ordinary CONNECT tunnels; leave false unless TLS-to-proxy is set.
                     CheckCertificateRevocationList = false
                 };
 
@@ -47,48 +47,48 @@ public static class ProxyTester
                 if (!response.IsSuccessStatusCode)
                 {
                     return new Result(false,
-                        $"Прокси ответил {(int)response.StatusCode}. TCP {tcpMs} мс.",
+                        string.Format(Loc.T("svc.test.proxyHttp"), (int)response.StatusCode, tcpMs),
                         sw.ElapsedMilliseconds);
                 }
 
                 return new Result(true,
-                    $"OK · IP {body} · {sw.ElapsedMilliseconds} мс (TCP {tcpMs} мс)",
+                    string.Format(Loc.T("svc.test.okIp"), body, sw.ElapsedMilliseconds, tcpMs),
                     sw.ElapsedMilliseconds);
             }
 
-            // SOCKS5: TCP reachability + greeting. Full auth/IP check needs a SOCKS client;
-            // connectivity + greeting is enough to catch dead host / wrong port / auth banner.
             await using var stream = tcp.GetStream();
             stream.ReadTimeout = 5000;
             stream.WriteTimeout = 5000;
-            var greeting = new byte[] { 0x05, 0x02, 0x00, 0x02 }; // no-auth + user/pass
+            var greeting = new byte[] { 0x05, 0x02, 0x00, 0x02 };
             await stream.WriteAsync(greeting, ct);
             var buf = new byte[2];
             var read = await stream.ReadAsync(buf.AsMemory(0, 2), ct);
             sw.Stop();
             if (read < 2 || buf[0] != 0x05)
             {
-                return new Result(false, $"SOCKS5 не ответил корректно. TCP {tcpMs} мс.", sw.ElapsedMilliseconds);
+                return new Result(false, string.Format(Loc.T("svc.test.socksBad"), tcpMs), sw.ElapsedMilliseconds);
             }
 
             if (buf[1] == 0xFF)
             {
-                return new Result(false, $"SOCKS5 отклонил методы auth. TCP {tcpMs} мс.", sw.ElapsedMilliseconds);
+                return new Result(false, string.Format(Loc.T("svc.test.socksAuth"), tcpMs), sw.ElapsedMilliseconds);
             }
 
             var method = buf[1] switch
             {
-                0x00 => "без auth",
-                0x02 => "логин/пароль",
-                _ => $"метод 0x{buf[1]:X2}"
+                0x00 => Loc.T("svc.test.methodNone"),
+                0x02 => Loc.T("svc.test.methodUser"),
+                _ => string.Format(Loc.T("svc.test.methodOther"), buf[1])
             };
-            return new Result(true, $"OK · SOCKS5 ({method}) · {sw.ElapsedMilliseconds} мс", sw.ElapsedMilliseconds);
+            return new Result(true,
+                string.Format(Loc.T("svc.test.okSocks"), method, sw.ElapsedMilliseconds),
+                sw.ElapsedMilliseconds);
         }
         catch (Exception ex)
         {
             sw.Stop();
             var msg = ex is OperationCanceledException
-                ? "Таймаут соединения"
+                ? Loc.T("svc.test.timeout")
                 : ex.Message;
             return new Result(false, msg, sw.ElapsedMilliseconds);
         }

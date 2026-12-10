@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.IO;
 using Forms = System.Windows.Forms;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -39,14 +40,22 @@ public sealed class TrayService : IDisposable
             _icon.Icon = SystemIcons.Application;
         }
 
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Открыть", null, (_, _) => ShowRequested?.Invoke());
-        menu.Items.Add("Старт", null, (_, _) => StartRequested?.Invoke());
-        menu.Items.Add("Стоп", null, (_, _) => StopRequested?.Invoke());
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Выход", null, (_, _) => ExitRequested?.Invoke());
-        _icon.ContextMenuStrip = menu;
+        RebuildMenu();
         _icon.DoubleClick += (_, _) => ShowRequested?.Invoke();
+        Loc.LanguageChanged += RebuildMenu;
+    }
+
+    public void RebuildMenu()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add(Loc.T("app.tray.open"), null, (_, _) => ShowRequested?.Invoke());
+        menu.Items.Add(Loc.T("app.start"), null, (_, _) => StartRequested?.Invoke());
+        menu.Items.Add(Loc.T("app.stop"), null, (_, _) => StopRequested?.Invoke());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(Loc.T("app.tray.exit"), null, (_, _) => ExitRequested?.Invoke());
+        var old = _icon.ContextMenuStrip;
+        _icon.ContextMenuStrip = menu;
+        old?.Dispose();
     }
 
     public void Show() => _icon.Visible = true;
@@ -56,7 +65,6 @@ public sealed class TrayService : IDisposable
     public void SetStatus(bool running, string tip)
     {
         _icon.Text = tip.Length > 60 ? tip[..60] : tip;
-        // Keep single icon; tooltip carries status.
         _ = running;
     }
 
@@ -80,6 +88,7 @@ public sealed class TrayService : IDisposable
         }
 
         _disposed = true;
+        Loc.LanguageChanged -= RebuildMenu;
         _icon.Visible = false;
         _icon.Dispose();
     }

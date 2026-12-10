@@ -196,7 +196,7 @@ public sealed class AppConfig : INotifyPropertyChanged
         {
             var profile = new ProxyProfile
             {
-                Name = "Основной",
+                Name = Proxilience.Shared.Loc.T("app.profile.primary"),
                 Proxy = CloneProxy(Proxy)
             };
             Profiles.Add(profile);

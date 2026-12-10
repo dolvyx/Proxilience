@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Proxilience.Models;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -38,15 +39,15 @@ public sealed class ProxyEngine : IDisposable
     {
         if (IsRunning)
         {
-            throw new InvalidOperationException("Прокси уже запущен.");
+            throw new InvalidOperationException(Loc.T("svc.engine.alreadyRunning"));
         }
 
         if (!Elevation.IsElevated())
         {
-            throw new InvalidOperationException("Нужен запуск от имени администратора.");
+            throw new InvalidOperationException(Loc.T("svc.engine.needAdmin"));
         }
 
-        progress?.Report("Готовлю сеть…");
+        progress?.Report(Loc.T("svc.engine.prep"));
         await CleanupOrphansAsync(progress, ct);
 
         await _downloader.EnsureInstalledAsync(progress, force: false, ct);
@@ -59,7 +60,9 @@ public sealed class ProxyEngine : IDisposable
         var enabledCount = config.Rules.Count(r => r.Enabled && !string.IsNullOrWhiteSpace(r.Path));
         var global = config.ProxyAllTraffic || enabledCount == 0;
         progress?.Report($"{config.Proxy.Protocol} → {config.Proxy.Host}:{config.Proxy.Port}");
-        progress?.Report(global ? "Режим: весь трафик" : $"Режим: {enabledCount} правил");
+        progress?.Report(global
+            ? Loc.T("svc.engine.modeAll")
+            : string.Format(Loc.T("svc.engine.modeRules"), enabledCount));
 
         await CheckConfigAsync(ct);
 
@@ -90,12 +93,12 @@ public sealed class ProxyEngine : IDisposable
         {
             _process.Dispose();
             _process = null;
-            throw new InvalidOperationException("Не удалось запустить прокси.");
+            throw new InvalidOperationException(Loc.T("svc.engine.startFail"));
         }
 
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
-        LogReceived?.Invoke("Прокси запущен");
+        LogReceived?.Invoke(Loc.T("svc.engine.started"));
         StateChanged?.Invoke();
 
         await Task.Delay(1500, ct);
@@ -111,15 +114,15 @@ public sealed class ProxyEngine : IDisposable
             if (tail.Contains("already exists", StringComparison.OrdinalIgnoreCase)
                 || tail.Contains("Cannot create a file", StringComparison.OrdinalIgnoreCase))
             {
-                progress?.Report("Сеть занята — повторяю…");
+                progress?.Report(Loc.T("svc.engine.busy"));
                 await CleanupOrphansAsync(progress, ct);
                 await Task.Delay(2000, ct);
                 await StartFreshAsync(ct);
                 return;
             }
 
-            throw new InvalidOperationException(
-                $"Прокси не запустился (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + StripAnsi(tail))}");
+            var detail = string.IsNullOrWhiteSpace(tail) ? "" : "\n" + StripAnsi(tail);
+            throw new InvalidOperationException(string.Format(Loc.T("svc.engine.exitCode"), code, detail));
         }
     }
 
@@ -136,7 +139,7 @@ public sealed class ProxyEngine : IDisposable
         }
         catch (Exception ex)
         {
-            LogReceived?.Invoke($"Стоп: {ex.Message}");
+            LogReceived?.Invoke(string.Format(Loc.T("svc.engine.stopErr"), ex.Message));
         }
         finally
         {
@@ -178,12 +181,12 @@ public sealed class ProxyEngine : IDisposable
         {
             _process.Dispose();
             _process = null;
-            throw new InvalidOperationException("Не удалось перезапустить прокси.");
+            throw new InvalidOperationException(Loc.T("svc.engine.restartFail"));
         }
 
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
-        LogReceived?.Invoke("Прокси запущен (повтор)");
+        LogReceived?.Invoke(Loc.T("svc.engine.startedRetry"));
         StateChanged?.Invoke();
 
         await Task.Delay(2000, ct);
@@ -194,9 +197,8 @@ public sealed class ProxyEngine : IDisposable
             _process.Dispose();
             _process = null;
             StateChanged?.Invoke();
-            throw new InvalidOperationException(
-                $"Прокси снова не запустился (код {code}).{(string.IsNullOrWhiteSpace(tail) ? "" : "\n" + tail)}\n" +
-                "Перезагрузите ПК или нажмите «Обновить компоненты», затем Старт.");
+            var detail = string.IsNullOrWhiteSpace(tail) ? "" : "\n" + tail;
+            throw new InvalidOperationException(string.Format(Loc.T("svc.engine.crashAgain"), code, detail));
         }
     }
 
@@ -219,7 +221,7 @@ public sealed class ProxyEngine : IDisposable
         process.Exited += (_, _) =>
         {
             var unexpected = !_userStop;
-            LogReceived?.Invoke(unexpected ? "Прокси остановился с ошибкой" : "Прокси остановлен");
+            LogReceived?.Invoke(unexpected ? Loc.T("svc.engine.unexpected") : Loc.T("svc.engine.stopped"));
             StateChanged?.Invoke();
             if (unexpected)
             {
@@ -232,7 +234,7 @@ public sealed class ProxyEngine : IDisposable
     {
         KillOrphanSingBox();
         await Task.Delay(1200, ct);
-        progress?.Report("Очистка завершена");
+        progress?.Report(Loc.T("svc.engine.cleanupDone"));
     }
 
     private void KillOrphanSingBox()
@@ -293,7 +295,7 @@ public sealed class ProxyEngine : IDisposable
         check.ArgumentList.Add(ConfigPath);
 
         using var process = Process.Start(check)
-                            ?? throw new InvalidOperationException("Не удалось проверить настройки.");
+                            ?? throw new InvalidOperationException(Loc.T("svc.engine.checkFail"));
         var stdout = await process.StandardOutput.ReadToEndAsync(ct);
         var stderr = await process.StandardError.ReadToEndAsync(ct);
         await process.WaitForExitAsync(ct);
@@ -301,12 +303,11 @@ public sealed class ProxyEngine : IDisposable
         if (process.ExitCode != 0)
         {
             var detail = StripAnsi(string.Join("\n", new[] { stdout, stderr }.Where(s => !string.IsNullOrWhiteSpace(s))));
-            throw new InvalidOperationException(
-                "Настройки прокси неверны:\n" +
-                (string.IsNullOrWhiteSpace(detail) ? $"код {process.ExitCode}" : detail.Trim()));
+            var body = string.IsNullOrWhiteSpace(detail) ? $"code {process.ExitCode}" : detail.Trim();
+            throw new InvalidOperationException(string.Format(Loc.T("svc.engine.badConfig"), body));
         }
 
-        LogReceived?.Invoke("Настройки OK");
+        LogReceived?.Invoke(Loc.T("svc.engine.configOk"));
     }
 
     private void WriteConfigNoBom(string json)

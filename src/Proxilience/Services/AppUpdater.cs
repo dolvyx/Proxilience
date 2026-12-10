@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -15,7 +16,7 @@ public static class AppUpdater
 
     static AppUpdater()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("Proxilience/1.4");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("Proxilience/1.5");
     }
 
     public static string CurrentVersion
@@ -37,7 +38,7 @@ public static class AppUpdater
             if (!response.IsSuccessStatusCode)
             {
                 return new UpdateInfo(false, current, current, null,
-                    $"GitHub: {(int)response.StatusCode}. Текущая {current}.");
+                    string.Format(Loc.T("svc.upd.github"), (int)response.StatusCode, current));
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -50,14 +51,15 @@ public static class AppUpdater
             if (IsNewer(tag, current))
             {
                 return new UpdateInfo(true, current, tag, url,
-                    $"Доступна {tag} (сейчас {current}).");
+                    string.Format(Loc.T("svc.upd.available"), tag, current));
             }
 
-            return new UpdateInfo(false, current, tag, url, $"Актуальная версия {current}.");
+            return new UpdateInfo(false, current, tag, url, string.Format(Loc.T("svc.upd.current"), current));
         }
         catch (Exception ex)
         {
-            return new UpdateInfo(false, current, current, null, $"Проверка не удалась: {ex.Message}");
+            return new UpdateInfo(false, current, current, null,
+                string.Format(Loc.T("svc.upd.fail"), ex.Message));
         }
     }
 

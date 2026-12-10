@@ -5,7 +5,7 @@ namespace Proxilience.Models;
 
 public sealed class ProxyProfile : INotifyPropertyChanged
 {
-    private string _name = "Профиль";
+    private string _name = Proxilience.Shared.Loc.T("app.profile");
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 

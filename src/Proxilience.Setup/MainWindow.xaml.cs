@@ -264,8 +264,7 @@ public partial class MainWindow : Window
     {
         var asm = Assembly.GetExecutingAssembly();
         using var stream = asm.GetManifestResourceStream("Proxilience.Setup.payload.zip")
-                           ?? throw new InvalidOperationException(
-                               "Installer package is missing. Rebuild with build.ps1.");
+                           ?? throw new InvalidOperationException(Loc.T("setup.missing.payload"));
 
         var tempZip = Path.Combine(Path.GetTempPath(), $"proxilience-payload-{Guid.NewGuid():N}.zip");
         try

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -39,7 +40,7 @@ public sealed class SingBoxDownloader
 
         if (IsInstalled())
         {
-            progress?.Report("Компоненты уже на месте.");
+            progress?.Report(Loc.T("svc.dl.present"));
             return;
         }
 
@@ -56,14 +57,14 @@ public sealed class SingBoxDownloader
 
     private async Task DownloadSingBoxAsync(IProgress<string>? progress, CancellationToken ct)
     {
-        progress?.Report("Скачиваю сетевые компоненты…");
+        progress?.Report(Loc.T("svc.dl.fetch"));
         using var releaseResponse = await _http.GetAsync(ReleaseApi, ct);
         releaseResponse.EnsureSuccessStatusCode();
 
         await using var releaseStream = await releaseResponse.Content.ReadAsStreamAsync(ct);
         using var releaseDoc = await JsonDocument.ParseAsync(releaseStream, cancellationToken: ct);
         var tag = releaseDoc.RootElement.GetProperty("tag_name").GetString()?.TrimStart('v')
-                  ?? throw new InvalidOperationException("Не удалось определить версию компонентов.");
+                  ?? throw new InvalidOperationException(Loc.T("svc.dl.verFail"));
 
         var assetName = ResolveAssetName(tag);
         var assetUrl = releaseDoc.RootElement.GetProperty("assets")
@@ -78,7 +79,7 @@ public sealed class SingBoxDownloader
 
         if (string.IsNullOrWhiteSpace(assetUrl))
         {
-            throw new InvalidOperationException($"Не найден пакет {assetName}.");
+            throw new InvalidOperationException(string.Format(Loc.T("svc.dl.assetMissing"), assetName));
         }
 
         var zipPath = Path.Combine(EngineDirectory, assetName);
@@ -89,7 +90,7 @@ public sealed class SingBoxDownloader
         ZipFile.ExtractToDirectory(zipPath, extractDir);
 
         var exe = Directory.EnumerateFiles(extractDir, "sing-box.exe", SearchOption.AllDirectories).FirstOrDefault()
-                   ?? throw new InvalidOperationException("В пакете не хватает файлов.");
+                   ?? throw new InvalidOperationException(Loc.T("svc.dl.filesMissing"));
         var exeDir = Path.GetDirectoryName(exe)!;
 
         File.Copy(exe, ExecutablePath, overwrite: true);
@@ -104,12 +105,12 @@ public sealed class SingBoxDownloader
 
         TryDelete(zipPath);
         TryDeleteDir(extractDir);
-        progress?.Report("Основные компоненты готовы.");
+        progress?.Report(Loc.T("svc.dl.coreReady"));
     }
 
     private async Task DownloadWintunAsync(IProgress<string>? progress, CancellationToken ct)
     {
-        progress?.Report("Скачиваю драйвер сети…");
+        progress?.Report(Loc.T("svc.dl.driver"));
         var zipPath = Path.Combine(EngineDirectory, "wintun.zip");
         await DownloadFileAsync(WintunUrl, zipPath, ct);
 
@@ -122,19 +123,19 @@ public sealed class SingBoxDownloader
             Architecture.X64 => "amd64",
             Architecture.Arm64 => "arm64",
             Architecture.X86 => "x86",
-            _ => throw new PlatformNotSupportedException("Неподдерживаемая архитектура.")
+            _ => throw new PlatformNotSupportedException(Loc.T("svc.dl.arch"))
         };
 
         var dll = Directory.EnumerateFiles(extractDir, "wintun.dll", SearchOption.AllDirectories)
                       .FirstOrDefault(p => p.Contains($"\\{archFolder}\\", StringComparison.OrdinalIgnoreCase)
                                            || p.Contains($"/{archFolder}/", StringComparison.OrdinalIgnoreCase))
                   ?? Directory.EnumerateFiles(extractDir, "wintun.dll", SearchOption.AllDirectories).FirstOrDefault()
-                  ?? throw new InvalidOperationException("В пакете не хватает драйвера сети.");
+                  ?? throw new InvalidOperationException(Loc.T("svc.dl.driverMissing"));
 
         File.Copy(dll, WintunPath, overwrite: true);
         TryDelete(zipPath);
         TryDeleteDir(extractDir);
-        progress?.Report("Драйвер сети готов.");
+        progress?.Report(Loc.T("svc.dl.driverReady"));
     }
 
     private async Task DownloadFileAsync(string url, string path, CancellationToken ct)
@@ -151,7 +152,7 @@ public sealed class SingBoxDownloader
             Architecture.X64 => "amd64",
             Architecture.Arm64 => "arm64",
             Architecture.X86 => "386",
-            _ => throw new PlatformNotSupportedException("Неподдерживаемая архитектура процессора.")
+            _ => throw new PlatformNotSupportedException(Loc.T("svc.dl.arch"))
         };
 
         return $"sing-box-{version}-windows-{arch}.zip";

@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -47,7 +48,7 @@ public static class AutostartService
         }
         catch (Exception ex)
         {
-            throw new InvalidOperationException("Could not update Windows startup entry: " + ex.Message, ex);
+            throw new InvalidOperationException(string.Format(Loc.T("svc.autostart.fail"), ex.Message), ex);
         }
     }
 }

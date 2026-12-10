@@ -144,8 +144,8 @@
                       </DataTemplate>
                     </GridViewColumn.CellTemplate>
                   </GridViewColumn>
-                  <GridViewColumn Header="Тип" Width="64" DisplayMemberBinding="{Binding KindLabel}"/>
-                  <GridViewColumn Header="Путь" Width="560" DisplayMemberBinding="{Binding Path=Path}"/>
+                  <GridViewColumn x:Name="ColRuleType" Header="Type" Width="64" DisplayMemberBinding="{Binding KindLabel}"/>
+                  <GridViewColumn x:Name="ColRulePath" Header="Path" Width="560" DisplayMemberBinding="{Binding Path=Path}"/>
                   <GridViewColumn Width="70">
                     <GridViewColumn.CellTemplate>
                       <DataTemplate>

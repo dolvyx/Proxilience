@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
+using Proxilience.Shared;
 using MessageBox = System.Windows.MessageBox;
 
 namespace Proxilience;
@@ -19,7 +20,20 @@ public partial class ProcessPickerWindow : Window
     {
         InitializeComponent();
         ProcessList.ItemsSource = _view;
+        ApplyLocalization();
         Loaded += (_, _) => Refresh();
+    }
+
+    private void ApplyLocalization()
+    {
+        Title = Loc.T("picker.title");
+        PickTitle.Text = Loc.T("picker.pick");
+        BtnRefresh.Content = Loc.T("picker.refresh");
+        BtnCancel.Content = Loc.T("picker.cancel");
+        BtnAdd.Content = Loc.T("picker.add");
+        FilterBox.ToolTip = Loc.T("picker.filter");
+        ColProcess.Header = Loc.T("picker.process");
+        ColPath.Header = Loc.T("picker.path");
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => Refresh();
@@ -40,7 +54,7 @@ public partial class ProcessPickerWindow : Window
     {
         if (ProcessList.SelectedItem is not ProcessItem item || string.IsNullOrWhiteSpace(item.Path))
         {
-            MessageBox.Show(this, "Выберите процесс с доступным путём.", "Proxilience",
+            MessageBox.Show(this, Loc.T("picker.needPath"), "Proxilience",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }

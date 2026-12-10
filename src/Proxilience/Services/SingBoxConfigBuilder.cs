@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Proxilience.Models;
+using Proxilience.Shared;
 
 namespace Proxilience.Services;
 
@@ -67,7 +68,7 @@ public static class SingBoxConfigBuilder
                         var fileName = Path.GetFileName(normalized);
                         if (string.IsNullOrWhiteSpace(fileName))
                         {
-                            throw new InvalidOperationException($"Некорректный путь exe: {rule.Path}");
+                            throw new InvalidOperationException(string.Format(Loc.T("svc.rule.badExe"), rule.Path));
                         }
 
                         processNames.Add(fileName);
