@@ -1,5 +1,5 @@
 PackageIdentifier: dolvyx.Proxilience
-PackageVersion: 1.6.0
+PackageVersion: 1.6.1
 PackageLocale: en-US
 Publisher: dolvyx
 PublisherUrl: https://github.com/dolvyx/Proxilience
@@ -15,6 +15,6 @@ Tags:
   - socks5
   - wireguard
   - windows
-ReleaseNotesUrl: https://github.com/dolvyx/Proxilience/releases/tag/v1.6.0
+ReleaseNotesUrl: https://github.com/dolvyx/Proxilience/releases/tag/v1.6.1
 ManifestType: defaultLocale
-ManifestVersion: 1.6.0
+ManifestVersion: 1.6.1

@@ -13,7 +13,7 @@ namespace Proxilience.Setup;
 
 public partial class MainWindow : Window
 {
-    private const string AppVersion = "1.6.0";
+    private const string AppVersion = "1.6.1";
     private const int TotalSteps = 4;
     private int _step;
     private string _installDir = string.Empty;
