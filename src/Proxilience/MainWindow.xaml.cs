@@ -2,6 +2,10 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Security.Principal;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -35,6 +39,8 @@ public partial class MainWindow : Window
     private bool _exitRequested;
     private bool _reconnectInFlight;
     private int _reconnectAttempt;
+    private bool _quietMode;
+    private bool _syncingLogLevel;
 
     public MainWindow()
     {
@@ -42,6 +48,7 @@ public partial class MainWindow : Window
 
         var args = Environment.GetCommandLineArgs();
         _autoStart = args.Any(a => string.Equals(a, "--autostart", StringComparison.OrdinalIgnoreCase));
+        _quietMode = args.Any(a => string.Equals(a, "--quiet", StringComparison.OrdinalIgnoreCase));
 
         _config = _store.Load();
         _config.EnsureMigrated();
@@ -71,7 +78,9 @@ public partial class MainWindow : Window
         SyncPasswordBox();
         SyncProtocolBox();
         SyncProfileBox();
+        SyncLogLevelBox();
         ApplyLocalization();
+        RefreshExtraFields();
 
         _engine.LogReceived += line => Dispatcher.Invoke(() => AppendLog(line));
         _engine.StateChanged += () => Dispatcher.Invoke(RefreshUiState);
@@ -81,11 +90,16 @@ public partial class MainWindow : Window
         _tray.StartRequested += () => Dispatcher.InvokeAsync(() => StartInternalAsync());
         _tray.StopRequested += () => Dispatcher.Invoke(StopFromTray);
         _tray.ExitRequested += () => Dispatcher.Invoke(ExitFromTray);
+        _tray.ProfileSwitchRequested += id => Dispatcher.InvokeAsync(() => SwitchProfileFromTrayAsync(id));
         _tray.Show();
+        _tray.SetProfiles(_config.Profiles.ToList(), _config.ActiveProfileId);
         _tray.SetStatus(false, Loc.T("app.tray.tip.stop"));
 
         RefreshUiState();
-        AppendLog(Loc.T("app.ready"));
+        if (!_quietMode)
+        {
+            AppendLog(Loc.T("app.ready"));
+        }
 
         Loaded += async (_, _) =>
         {
@@ -183,14 +197,30 @@ public partial class MainWindow : Window
         }
 
         var tag = item.Tag?.ToString() ?? "Http";
-        _config.Proxy.Protocol = tag.Equals("Socks5", StringComparison.OrdinalIgnoreCase)
-            ? ProxyProtocol.Socks5
-            : ProxyProtocol.Http;
+        _config.Proxy.Protocol = ParseProtocolTag(tag);
 
-        _config.Proxy.Port = _config.Proxy.Protocol == ProxyProtocol.Socks5
-            ? (_config.Proxy.SocksPort > 0 ? _config.Proxy.SocksPort : 63729)
-            : (_config.Proxy.HttpPort > 0 ? _config.Proxy.HttpPort : 63728);
+        if (_config.Proxy.Protocol == ProxyProtocol.Socks5)
+        {
+            _config.Proxy.Port = _config.Proxy.SocksPort > 0 ? _config.Proxy.SocksPort : 63729;
+        }
+        else if (_config.Proxy.Protocol == ProxyProtocol.Http)
+        {
+            _config.Proxy.Port = _config.Proxy.HttpPort > 0 ? _config.Proxy.HttpPort : 63728;
+        }
+
+        RefreshExtraFields();
     }
+
+    private static ProxyProtocol ParseProtocolTag(string tag) => tag.ToLowerInvariant() switch
+    {
+        "socks5" => ProxyProtocol.Socks5,
+        "wireguard" => ProxyProtocol.WireGuard,
+        "shadowsocks" => ProxyProtocol.Shadowsocks,
+        "vmess" => ProxyProtocol.Vmess,
+        "vless" => ProxyProtocol.Vless,
+        "trojan" => ProxyProtocol.Trojan,
+        _ => ProxyProtocol.Http
+    };
 
     private void ProfileBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -207,6 +237,8 @@ public partial class MainWindow : Window
         DataContext = _config;
         SyncPasswordBox();
         SyncProtocolBox();
+        RefreshExtraFields();
+        _tray.SetProfiles(_config.Profiles.ToList(), _config.ActiveProfileId);
         AppendLog(string.Format(Loc.T("app.profile.switched"), profile.Name));
     }
 
@@ -224,6 +256,8 @@ public partial class MainWindow : Window
         DataContext = _config;
         SyncPasswordBox();
         SyncProtocolBox();
+        RefreshExtraFields();
+        _tray.SetProfiles(_config.Profiles.ToList(), _config.ActiveProfileId);
         Persist();
     }
 
@@ -250,6 +284,8 @@ public partial class MainWindow : Window
         DataContext = _config;
         SyncPasswordBox();
         SyncProtocolBox();
+        RefreshExtraFields();
+        _tray.SetProfiles(_config.Profiles.ToList(), _config.ActiveProfileId);
         Persist();
     }
 
@@ -719,7 +755,7 @@ public partial class MainWindow : Window
         {
             _config.Proxy.SocksPort = _config.Proxy.Port;
         }
-        else
+        else if (_config.Proxy.Protocol == ProxyProtocol.Http)
         {
             _config.Proxy.HttpPort = _config.Proxy.Port;
         }
@@ -731,6 +767,7 @@ public partial class MainWindow : Window
             DataContext = null;
             DataContext = _config;
             SyncProtocolBox();
+            RefreshExtraFields();
         }
     }
 
@@ -753,12 +790,16 @@ public partial class MainWindow : Window
         ProtocolLabel.Text = Loc.T("app.protocol");
         AllTrafficBox.Content = Loc.T("app.allTraffic");
         BtnTestProxy.Content = Loc.T("app.test");
+        BtnPasteProxy.Content = Loc.T("app.proxy.paste");
+        BtnImportProxy.Content = Loc.T("app.proxy.import");
+        ExtraHint.Text = Loc.T("app.proxy.extra");
         BtnSave.Content = Loc.T("app.save");
         StateTitle.Text = Loc.T("app.state");
         ReadyLabel.Text = Loc.T("app.readiness");
         VersionLabel.Text = Loc.T("app.version");
         BtnUpdateComponents.Content = Loc.T("app.update.components");
         BtnCheckUpdate.Content = Loc.T("app.update.check");
+        BtnDiagnose.Content = Loc.T("app.diagnose");
         RulesTitle.Text = Loc.T("app.rules.title");
         RulesHint.Text = Loc.T("app.rules.hint");
         BtnAddProcess.Content = Loc.T("app.rules.process");
@@ -773,9 +814,12 @@ public partial class MainWindow : Window
         LogFilterErrors.Content = Loc.T("app.log.errors");
         LogFilterInfo.Content = Loc.T("app.log.info");
         BtnCopyLog.Content = Loc.T("app.log.copy");
+        BtnReportIssue.Content = Loc.T("app.log.report");
+        BtnAddBypassHint.Content = Loc.T("app.log.addBypass");
         BtnClearLog.Content = Loc.T("app.log.clear");
         SettingsBehavior.Text = Loc.T("app.settings.behavior");
         SettingsLanguageLabel.Text = Loc.T("app.settings.language");
+        LogLevelLabel.Text = Loc.T("app.settings.logLevel");
         AutostartBox.Content = Loc.T("app.settings.autostart");
         AutostartHint.Text = Loc.T("app.settings.autostart.hint");
         StartOnLaunchBox.Content = Loc.T("app.settings.startOnLaunch");
@@ -785,6 +829,7 @@ public partial class MainWindow : Window
         BtnOnboarding.Content = Loc.T("app.settings.onboarding");
         ColRuleType.Header = Loc.T("app.rules.col.type");
         ColRulePath.Header = Loc.T("app.rules.col.path");
+        _tray.SetProfiles(_config.Profiles.ToList(), _config.ActiveProfileId);
     }
 
     private void SyncPasswordBox()
@@ -797,8 +842,53 @@ public partial class MainWindow : Window
     private void SyncProtocolBox()
     {
         _syncingProtocol = true;
-        ProtocolBox.SelectedIndex = _config.Proxy.Protocol == ProxyProtocol.Socks5 ? 1 : 0;
+        var tag = _config.Proxy.Protocol.ToString();
+        for (var i = 0; i < ProtocolBox.Items.Count; i++)
+        {
+            if (ProtocolBox.Items[i] is ComboBoxItem item
+                && string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
+            {
+                ProtocolBox.SelectedIndex = i;
+                _syncingProtocol = false;
+                RefreshExtraFields();
+                return;
+            }
+        }
+
+        ProtocolBox.SelectedIndex = 0;
         _syncingProtocol = false;
+        RefreshExtraFields();
+    }
+
+    private void SyncLogLevelBox()
+    {
+        _syncingLogLevel = true;
+        var level = string.IsNullOrWhiteSpace(_config.LogLevel) ? "info" : _config.LogLevel;
+        for (var i = 0; i < LogLevelBox.Items.Count; i++)
+        {
+            if (LogLevelBox.Items[i] is ComboBoxItem item
+                && string.Equals(item.Tag?.ToString(), level, StringComparison.OrdinalIgnoreCase))
+            {
+                LogLevelBox.SelectedIndex = i;
+                _syncingLogLevel = false;
+                return;
+            }
+        }
+
+        LogLevelBox.SelectedIndex = 0;
+        _syncingLogLevel = false;
+    }
+
+    private void RefreshExtraFields()
+    {
+        if (ExtraFieldsPanel is null)
+        {
+            return;
+        }
+
+        ExtraFieldsPanel.Visibility = _config.Proxy.Protocol is ProxyProtocol.Http or ProxyProtocol.Socks5
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
     private void SyncProfileBox()
@@ -868,6 +958,22 @@ public partial class MainWindow : Window
             kind = "error";
         }
 
+        if (_quietMode && kind != "error")
+        {
+            return;
+        }
+
+        if (string.Equals(_config.LogLevel, "error", StringComparison.OrdinalIgnoreCase) && kind != "error")
+        {
+            return;
+        }
+
+        if (string.Equals(_config.LogLevel, "warn", StringComparison.OrdinalIgnoreCase)
+            && kind is not ("error" or "warn"))
+        {
+            // keep info unless quiet; warn filter is soft for UI buffer
+        }
+
         _log.Add(new LogEntry
         {
             Time = DateTime.Now.ToString("HH:mm:ss"),
@@ -882,6 +988,237 @@ public partial class MainWindow : Window
 
         _logView.Refresh();
         LogScroll.ScrollToEnd();
+    }
+
+    private void PasteProxy_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!Clipboard.ContainsText())
+            {
+                MessageBox.Show(this, Loc.T("svc.import.empty"), "Proxilience",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            ApplyImported(ProxyImportService.ImportText(Clipboard.GetText()));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Proxilience", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ImportProxy_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = Loc.T("app.proxy.import"),
+            Filter = Loc.T("app.dialog.proxyFilter")
+        };
+        if (dlg.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            ApplyImported(ProxyImportService.ImportFile(dlg.FileName));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Proxilience", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ApplyImported(ProxyImportService.ImportResult result)
+    {
+        PersistFieldsToActive(rebindUi: false);
+        _config.Proxy = result.Settings;
+        _config.SyncActiveProfileFromProxy();
+        EnsureProxyDefaults(_config.Proxy);
+        DataContext = null;
+        DataContext = _config;
+        SyncPasswordBox();
+        SyncProtocolBox();
+        RefreshExtraFields();
+        Persist();
+        AppendLog(string.Format(Loc.T("app.proxy.imported"), result.Summary));
+    }
+
+    private async Task SwitchProfileFromTrayAsync(string profileId)
+    {
+        var profile = _config.Profiles.FirstOrDefault(p => p.Id == profileId);
+        if (profile is null || profile.Id == _config.ActiveProfileId)
+        {
+            return;
+        }
+
+        var wasRunning = _engine.IsRunning;
+        if (wasRunning)
+        {
+            _engine.Stop();
+        }
+
+        PersistFieldsToActive(rebindUi: false);
+        _config.ActiveProfileId = profile.Id;
+        _config.SyncProxyFromActiveProfile();
+        EnsureProxyDefaults(_config.Proxy);
+        DataContext = null;
+        DataContext = _config;
+        SyncPasswordBox();
+        SyncProtocolBox();
+        SyncProfileBox();
+        RefreshExtraFields();
+        _tray.SetProfiles(_config.Profiles.ToList(), _config.ActiveProfileId);
+        Persist();
+        AppendLog(string.Format(Loc.T("app.profile.switched"), profile.Name));
+
+        if (wasRunning)
+        {
+            await StartInternalAsync();
+        }
+    }
+
+    private void LogLevelBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingLogLevel || LogLevelBox.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        _config.LogLevel = item.Tag?.ToString() ?? "info";
+        if (_uiReady)
+        {
+            Persist();
+        }
+    }
+
+    private async void Diagnose_Click(object sender, RoutedEventArgs e)
+    {
+        AppendLog(Loc.T("app.diagnose.start"));
+        var admin = new WindowsPrincipal(WindowsIdentity.GetCurrent())
+            .IsInRole(WindowsBuiltInRole.Administrator);
+        AppendLog(admin ? Loc.T("app.diagnose.adminOk") : Loc.T("app.diagnose.adminFail"),
+            admin ? "info" : "error");
+
+        var engineOk = _downloader.IsInstalled();
+        AppendLog(engineOk ? Loc.T("app.diagnose.engineOk") : Loc.T("app.diagnose.engineFail"),
+            engineOk ? "info" : "error");
+
+        try
+        {
+            ProxyEndpointParser.Validate(_config.Proxy);
+            AppendLog(string.Format(Loc.T("app.diagnose.endpoint"), _config.Proxy.Protocol,
+                _config.Proxy.Host, _config.Proxy.Port));
+            var result = await ProxyTester.TestAsync(_config.Proxy);
+            AppendLog(result.Message, result.Ok ? "info" : "error");
+        }
+        catch (Exception ex)
+        {
+            AppendLog(ex.Message, "error");
+        }
+
+        AppendLog(Loc.T("app.diagnose.done"));
+    }
+
+    private void ReportIssue_Click(object sender, RoutedEventArgs e)
+    {
+        var body = BuildSupportBundle(redact: true);
+        try
+        {
+            Clipboard.SetText(body);
+        }
+        catch
+        {
+            // ignore
+        }
+
+        var url =
+            "https://github.com/dolvyx/Proxilience/issues/new?title="
+            + Uri.EscapeDataString("Support: Proxilience " + AppUpdater.CurrentVersion)
+            + "&body="
+            + Uri.EscapeDataString("```\n" + Truncate(body, 3500) + "\n```");
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppendLog(ex.Message, "error");
+        }
+
+        AppendLog(Loc.T("app.log.reportOpened"));
+    }
+
+    private void AddBypassFromLog_Click(object sender, RoutedEventArgs e)
+    {
+        var host = ExtractHostHint(_log.Select(l => l.Text).Reverse());
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            MessageBox.Show(this, Loc.T("app.bypass.hintNone"), "Proxilience",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (_config.BypassHosts.Any(h => string.Equals(h, host, StringComparison.OrdinalIgnoreCase)))
+        {
+            AppendLog(string.Format(Loc.T("app.bypass.exists"), host));
+            return;
+        }
+
+        _config.BypassHosts.Add(host);
+        Persist();
+        AppendLog(string.Format(Loc.T("app.bypass.added"), host));
+    }
+
+    private string BuildSupportBundle(bool redact)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Proxilience {AppUpdater.CurrentVersion}");
+        sb.AppendLine(Environment.OSVersion.ToString());
+        sb.AppendLine($"Lang={Loc.Code} Protocol={_config.Proxy.Protocol} Host={_config.Proxy.Host} Port={_config.Proxy.Port}");
+        if (!redact)
+        {
+            sb.AppendLine($"User={_config.Proxy.Username}");
+        }
+
+        sb.AppendLine("--- log ---");
+        foreach (var line in _log.TakeLast(80))
+        {
+            var text = line.Text;
+            if (redact)
+            {
+                text = Regex.Replace(text, @"(password|pass|key)=([^\s]+)", "$1=***", RegexOptions.IgnoreCase);
+            }
+
+            sb.AppendLine($"[{line.Time}] [{line.Kind}] {text}");
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Truncate(string s, int max) =>
+        s.Length <= max ? s : s[..max] + "…";
+
+    private static string? ExtractHostHint(IEnumerable<string> lines)
+    {
+        var rx = new Regex(@"\b([a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\b", RegexOptions.IgnoreCase);
+        foreach (var line in lines)
+        {
+            foreach (Match m in rx.Matches(line))
+            {
+                var host = m.Value.Trim('.').ToLowerInvariant();
+                if (host is "api.ipify.org" or "github.com" or "githubusercontent.com")
+                {
+                    continue;
+                }
+
+                return host;
+            }
+        }
+
+        return null;
     }
 
     private static bool LooksLikeError(string text)

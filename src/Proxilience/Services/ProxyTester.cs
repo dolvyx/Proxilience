@@ -25,6 +25,14 @@ public static class ProxyTester
             await tcp.ConnectAsync(proxy.Host.Trim(), proxy.Port, connectCts.Token);
             var tcpMs = sw.ElapsedMilliseconds;
 
+            if (proxy.Protocol is not (ProxyProtocol.Http or ProxyProtocol.Socks5))
+            {
+                sw.Stop();
+                return new Result(true,
+                    string.Format(Loc.T("svc.test.endpointOk"), proxy.Protocol, tcpMs),
+                    sw.ElapsedMilliseconds);
+            }
+
             if (proxy.Protocol == ProxyProtocol.Http)
             {
                 var handler = new HttpClientHandler

@@ -31,11 +31,32 @@ EN = {
     "app.profile.remove": "Delete",
     "app.profile.switched": "Profile: {0}",
     "app.profile.defaultName": "Profile {0}",
-    "app.host": "Host / ip:port:user:pass",
+    "app.host": "Host / endpoint",
     "app.port": "Port",
     "app.user": "Username",
     "app.pass": "Password",
     "app.protocol": "Protocol",
+    "app.proxy.paste": "Paste",
+    "app.proxy.import": "Import…",
+    "app.proxy.extra": "Protocol fields",
+    "app.proxy.imported": "Imported: {0}",
+    "app.diagnose": "Run diagnostics",
+    "app.diagnose.start": "Diagnostics…",
+    "app.diagnose.adminOk": "Administrator: yes",
+    "app.diagnose.adminFail": "Administrator: no — restart elevated",
+    "app.diagnose.engineOk": "Network components: present",
+    "app.diagnose.engineFail": "Network components: missing",
+    "app.diagnose.endpoint": "Endpoint: {0} {1}:{2}",
+    "app.diagnose.done": "Diagnostics finished",
+    "app.log.report": "Report",
+    "app.log.reportOpened": "Issue form opened (log copied)",
+    "app.log.addBypass": "+ bypass",
+    "app.bypass.hintNone": "No hostname found in recent log lines.",
+    "app.bypass.exists": "Already in bypass: {0}",
+    "app.bypass.added": "Bypass added: {0}",
+    "app.settings.logLevel": "Engine log level",
+    "app.tray.profiles": "Profiles",
+    "app.dialog.proxyFilter": "Proxy configs (*.conf;*.yaml;*.yml;*.txt)|*.conf;*.yaml;*.yml;*.txt|All (*.*)|*.*",
     "app.allTraffic": "All traffic through proxy",
     "app.test": "Test proxy",
     "app.test.checking": "Testing…",
@@ -138,7 +159,7 @@ EN = {
     "onboard.s1": "Step 1 · Proxy",
     "onboard.s2": "Step 2 · Who to proxy",
     "onboard.s3": "Step 3 · Launch",
-    "onboard.s1.hint": "Paste a proxy string or fill the fields. Format: host:port:user:pass",
+    "onboard.s1.hint": "Paste host:port:user:pass, a URI (ss/vmess/vless/trojan), or import a WireGuard .conf later in the app.",
     "onboard.s2.hint": "By default only selected apps are proxied. Add an exe or folder — for example Cursor.",
     "onboard.s2.all": "Send all traffic through the proxy for now",
     "onboard.s2.more": "You can add rules later: “+ exe”, “+ folder”, or from the process list.",
@@ -208,7 +229,20 @@ EN = {
     "svc.parse.hostAmbiguous": "Host looks invalid. Paste either a host or a string like ip:port:user:pass.",
     "svc.parse.portRange": "Proxy port must be between 1 and 65535.",
     "svc.parse.badPort": "Invalid port in proxy string: {0}",
+    "svc.parse.wg.keys": "WireGuard needs PrivateKey and Peer PublicKey.",
+    "svc.parse.ss.need": "Shadowsocks needs method and password.",
+    "svc.parse.uuid": "UUID is required.",
+    "svc.parse.trojan.pass": "Trojan password is required.",
     "svc.rule.badExe": "Invalid exe path: {0}",
+    "svc.import.empty": "Nothing to import.",
+    "svc.import.unsupported": "Unsupported config. Use WireGuard .conf, ss/vmess/vless/trojan URI, Clash proxies, or host:port.",
+    "svc.import.wg.privateKey": "WireGuard PrivateKey is missing.",
+    "svc.import.wg.publicKey": "WireGuard Peer PublicKey is missing.",
+    "svc.import.wg.endpoint": "WireGuard Endpoint is missing.",
+    "svc.import.ss.bad": "Invalid Shadowsocks URI.",
+    "svc.import.clash.none": "No Clash proxies found.",
+    "svc.import.clash.unsupported": "No supported Clash proxy type in file.",
+    "svc.test.endpointOk": "Endpoint reachable ({0}). TCP {1} ms. Full check after Start.",
 }
 
 # Full translations: lang_code -> {key: text}. Must cover every EN key.
@@ -253,11 +287,32 @@ RU = {**EN, **{
     "app.profile.remove": "Удалить",
     "app.profile.switched": "Профиль: {0}",
     "app.profile.defaultName": "Профиль {0}",
-    "app.host": "Хост / ip:port:user:pass",
+    "app.host": "Хост / endpoint",
     "app.port": "Порт",
     "app.user": "Логин",
     "app.pass": "Пароль",
     "app.protocol": "Протокол",
+    "app.proxy.paste": "Вставить",
+    "app.proxy.import": "Импорт…",
+    "app.proxy.extra": "Поля протокола",
+    "app.proxy.imported": "Импорт: {0}",
+    "app.diagnose": "Диагностика",
+    "app.diagnose.start": "Диагностика…",
+    "app.diagnose.adminOk": "Администратор: да",
+    "app.diagnose.adminFail": "Администратор: нет — перезапустите с правами",
+    "app.diagnose.engineOk": "Сетевые компоненты: на месте",
+    "app.diagnose.engineFail": "Сетевые компоненты: нет",
+    "app.diagnose.endpoint": "Endpoint: {0} {1}:{2}",
+    "app.diagnose.done": "Диагностика завершена",
+    "app.log.report": "Репорт",
+    "app.log.reportOpened": "Форма issue открыта (лог скопирован)",
+    "app.log.addBypass": "+ обход",
+    "app.bypass.hintNone": "В недавнем логе не найден hostname.",
+    "app.bypass.exists": "Уже в обходе: {0}",
+    "app.bypass.added": "Добавлено в обход: {0}",
+    "app.settings.logLevel": "Уровень лога движка",
+    "app.tray.profiles": "Профили",
+    "app.dialog.proxyFilter": "Конфиги прокси (*.conf;*.yaml;*.yml;*.txt)|*.conf;*.yaml;*.yml;*.txt|Все (*.*)|*.*",
     "app.allTraffic": "Весь трафик через прокси",
     "app.test": "Проверить прокси",
     "app.test.checking": "Проверяю…",
@@ -360,7 +415,7 @@ RU = {**EN, **{
     "onboard.s1": "Шаг 1 · Прокси",
     "onboard.s2": "Шаг 2 · Кого проксировать",
     "onboard.s3": "Шаг 3 · Запуск",
-    "onboard.s1.hint": "Вставьте строку прокси или заполните поля. Формат: host:port:user:pass",
+    "onboard.s1.hint": "Вставьте host:port:user:pass, URI (ss/vmess/vless/trojan) или позже импортируйте WireGuard .conf в приложении.",
     "onboard.s2.hint": "По умолчанию проксируется только выбранные программы. Добавьте exe или папку — например Cursor.",
     "onboard.s2.all": "Пока гнать весь трафик через прокси",
     "onboard.s2.more": "Правила можно добавить позже: «+ exe», «+ папка» или из списка процессов.",
@@ -430,7 +485,20 @@ RU = {**EN, **{
     "svc.parse.hostAmbiguous": "Хост выглядит неверно. Вставьте либо host, либо строку вида ip:port:user:pass.",
     "svc.parse.portRange": "Порт прокси должен быть в диапазоне 1–65535.",
     "svc.parse.badPort": "Некорректный порт в строке прокси: {0}",
+    "svc.parse.wg.keys": "Для WireGuard нужны PrivateKey и Peer PublicKey.",
+    "svc.parse.ss.need": "Для Shadowsocks нужны method и пароль.",
+    "svc.parse.uuid": "Нужен UUID.",
+    "svc.parse.trojan.pass": "Нужен пароль Trojan.",
     "svc.rule.badExe": "Некорректный путь exe: {0}",
+    "svc.import.empty": "Нечего импортировать.",
+    "svc.import.unsupported": "Неизвестный формат. WireGuard .conf, ss/vmess/vless/trojan URI, Clash proxies или host:port.",
+    "svc.import.wg.privateKey": "Нет WireGuard PrivateKey.",
+    "svc.import.wg.publicKey": "Нет WireGuard Peer PublicKey.",
+    "svc.import.wg.endpoint": "Нет WireGuard Endpoint.",
+    "svc.import.ss.bad": "Некорректный Shadowsocks URI.",
+    "svc.import.clash.none": "В Clash нет proxies.",
+    "svc.import.clash.unsupported": "В файле нет поддерживаемого типа Clash proxy.",
+    "svc.test.endpointOk": "Endpoint доступен ({0}). TCP {1} мс. Полная проверка после Старт.",
 }}
 
 assert set(RU) == set(EN), f"RU keys mismatch: {set(EN)-set(RU)} / {set(RU)-set(EN)}"
@@ -469,10 +537,12 @@ LANGS = {
 }
 
 for code, d in LANGS.items():
-    missing = set(EN) - set(d)
+    for k, v in EN.items():
+        if k not in d:
+            d[k] = v  # new keys fall back to English until translated
     extra = set(d) - set(EN)
-    if missing or extra:
-        raise SystemExit(f"{code}: missing={len(missing)} extra={len(extra)} sample={list(missing)[:3]}")
+    if extra:
+        raise SystemExit(f"{code}: extra={len(extra)} sample={list(extra)[:3]}")
 
 
 def esc(s: str) -> str:

@@ -242,6 +242,21 @@ public sealed class AppConfig : INotifyPropertyChanged
         Username = source.Username,
         Password = source.Password,
         Protocol = source.Protocol,
-        TlsToProxy = source.TlsToProxy
+        TlsToProxy = source.TlsToProxy,
+        WgPrivateKey = source.WgPrivateKey,
+        WgPublicKey = source.WgPublicKey,
+        WgPresharedKey = source.WgPresharedKey,
+        WgLocalAddress = source.WgLocalAddress,
+        WgDns = source.WgDns,
+        WgAllowedIps = source.WgAllowedIps,
+        WgKeepalive = source.WgKeepalive,
+        SsMethod = source.SsMethod,
+        Uuid = source.Uuid,
+        AlterId = source.AlterId,
+        Security = source.Security,
+        Flow = source.Flow,
+        Network = source.Network,
+        Sni = source.Sni,
+        TlsEnabled = source.TlsEnabled
     };
 }

@@ -16,7 +16,7 @@ public static class AppUpdater
 
     static AppUpdater()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("Proxilience/1.5");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("Proxilience/1.6");
     }
 
     public static string CurrentVersion

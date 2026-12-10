@@ -70,7 +70,8 @@
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="10"/>
                   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="10"/>
-                  <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="12"/>
+                  <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="10"/>
+                  <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
                   <RowDefinition Height="Auto"/><RowDefinition Height="10"/><RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <StackPanel>
@@ -92,14 +93,38 @@
                 <StackPanel Grid.Row="6" Grid.ColumnSpan="3">
                   <TextBlock x:Name="ProtocolLabel" Text="Protocol" Style="{StaticResource Label}"/>
                   <ComboBox x:Name="ProtocolBox" SelectionChanged="ProtocolBox_OnSelectionChanged">
-                    <ComboBoxItem Content="HTTP · 63728" Tag="Http"/>
-                    <ComboBoxItem Content="SOCKS5 · 63729" Tag="Socks5"/>
+                    <ComboBoxItem Content="HTTP" Tag="Http"/>
+                    <ComboBoxItem Content="SOCKS5" Tag="Socks5"/>
+                    <ComboBoxItem Content="WireGuard" Tag="WireGuard"/>
+                    <ComboBoxItem Content="Shadowsocks" Tag="Shadowsocks"/>
+                    <ComboBoxItem Content="VMess" Tag="Vmess"/>
+                    <ComboBoxItem Content="VLESS" Tag="Vless"/>
+                    <ComboBoxItem Content="Trojan" Tag="Trojan"/>
                   </ComboBox>
                 </StackPanel>
-                <CheckBox x:Name="AllTrafficBox" Grid.Row="9" Grid.ColumnSpan="3" Content="All traffic through proxy"
+                <StackPanel x:Name="ExtraFieldsPanel" Grid.Row="8" Grid.ColumnSpan="3" Visibility="Collapsed">
+                  <TextBlock x:Name="ExtraHint" Text="Protocol fields" Style="{StaticResource Label}"/>
+                  <TextBox x:Name="UuidBox" Text="{Binding Proxy.Uuid, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                           ToolTip="UUID / Shadowsocks method"/>
+                  <TextBox Text="{Binding Proxy.SsMethod, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                           ToolTip="Shadowsocks method"/>
+                  <TextBox Text="{Binding Proxy.Sni, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                           ToolTip="SNI"/>
+                  <TextBox Text="{Binding Proxy.WgPrivateKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                           ToolTip="WireGuard PrivateKey"/>
+                  <TextBox Text="{Binding Proxy.WgPublicKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                           ToolTip="WireGuard Peer PublicKey"/>
+                  <TextBox Text="{Binding Proxy.WgPresharedKey, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                           ToolTip="WireGuard PresharedKey"/>
+                  <TextBox Text="{Binding Proxy.WgLocalAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                           ToolTip="WireGuard Address"/>
+                </StackPanel>
+                <CheckBox x:Name="AllTrafficBox" Grid.Row="10" Grid.ColumnSpan="3" Content="All traffic through proxy"
                           FontWeight="SemiBold" IsChecked="{Binding ProxyAllTraffic}"/>
-                <StackPanel Grid.Row="11" Grid.ColumnSpan="3" Orientation="Horizontal">
+                <StackPanel Grid.Row="12" Grid.ColumnSpan="3" Orientation="Horizontal">
                   <Button x:Name="BtnTestProxy" Content="Test proxy" Style="{StaticResource Btn}" Click="TestProxy_Click" Margin="0,0,8,0"/>
+                  <Button x:Name="BtnPasteProxy" Content="Paste" Style="{StaticResource BtnGhost}" Click="PasteProxy_Click" Margin="0,0,8,0"/>
+                  <Button x:Name="BtnImportProxy" Content="Import…" Style="{StaticResource BtnGhost}" Click="ImportProxy_Click" Margin="0,0,8,0"/>
                   <Button x:Name="BtnSave" Content="Save" Style="{StaticResource BtnGhost}" Click="SaveButton_Click"/>
                 </StackPanel>
               </Grid>
@@ -114,7 +139,8 @@
               <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
               <TextBlock x:Name="TestResultText" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{StaticResource Muted}"/>
               <Button x:Name="BtnUpdateComponents" Content="Update components" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="EnsureEngineButton_Click" Margin="0,0,0,8"/>
-              <Button x:Name="BtnCheckUpdate" Content="Check for updates" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="CheckUpdate_Click"/>
+              <Button x:Name="BtnCheckUpdate" Content="Check for updates" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="CheckUpdate_Click" Margin="0,0,0,8"/>
+              <Button x:Name="BtnDiagnose" Content="Run diagnostics" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="Diagnose_Click"/>
             </StackPanel>
           </Border>
         </Grid>
@@ -201,6 +227,8 @@
                     <ComboBoxItem x:Name="LogFilterInfo" Content="Info" Tag="info"/>
                   </ComboBox>
                   <Button x:Name="BtnCopyLog" Content="Copy" Style="{StaticResource BtnGhost}" Height="28" Padding="10,0" Margin="0,0,6,0" Click="CopyLog_Click"/>
+                  <Button x:Name="BtnReportIssue" Content="Report" Style="{StaticResource BtnGhost}" Height="28" Padding="10,0" Margin="0,0,6,0" Click="ReportIssue_Click"/>
+                  <Button x:Name="BtnAddBypassHint" Content="+ bypass" Style="{StaticResource BtnGhost}" Height="28" Padding="10,0" Margin="0,0,6,0" Click="AddBypassFromLog_Click"/>
                   <Button x:Name="BtnClearLog" Content="Clear" Style="{StaticResource BtnGhost}" Height="28" Padding="10,0" Click="ClearLogButton_Click"/>
                 </StackPanel>
               </DockPanel>
@@ -245,8 +273,15 @@
                       Click="SettingsToggle_Click"/>
             <CheckBox x:Name="CloseTrayBox" Content="Close hides to tray" IsChecked="{Binding CloseToTray}" Margin="0,0,0,10"
                       Click="SettingsToggle_Click"/>
-            <CheckBox x:Name="ReconnectBox" Content="Auto-reconnect on failure" IsChecked="{Binding AutoReconnect}" Margin="0,0,0,16"
+            <CheckBox x:Name="ReconnectBox" Content="Auto-reconnect on failure" IsChecked="{Binding AutoReconnect}" Margin="0,0,0,12"
                       Click="SettingsToggle_Click"/>
+            <TextBlock x:Name="LogLevelLabel" Text="Engine log level" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="LogLevelBox" Margin="0,0,0,16" SelectionChanged="LogLevelBox_OnSelectionChanged">
+              <ComboBoxItem Content="info" Tag="info"/>
+              <ComboBoxItem Content="warn" Tag="warn"/>
+              <ComboBoxItem Content="error" Tag="error"/>
+              <ComboBoxItem Content="debug" Tag="debug"/>
+            </ComboBox>
             <Button x:Name="BtnOnboarding" Content="Show quick start again" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Click="ResetOnboarding_Click"/>
           </StackPanel>
         </Border>

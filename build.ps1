@@ -48,7 +48,7 @@ function Get-SingBox {
     Copy-Item (Join-Path $cached "wintun.dll") $dstDll -Force
   }
   else {
-    $headers = @{ "User-Agent" = "Proxilience-Build/1.4" }
+    $headers = @{ "User-Agent" = "Proxilience-Build/1.6" }
     $prevProgress = $ProgressPreference
     $ProgressPreference = "SilentlyContinue"
     try {
@@ -106,12 +106,36 @@ dotnet publish $setupProj -c Release -r win-x64 --self-contained true `
 $setupExe = Join-Path $out "Proxilience.Setup.exe"
 Copy-Item (Join-Path $stage "setup\Proxilience.Setup.exe") $setupExe -Force
 
+Write-Host "==> Smoke checks"
+if (-not (Test-Path $setupExe)) { throw "Setup exe missing" }
+$payloadExe = Join-Path $payload "Proxilience.exe"
+$payloadSb = Join-Path $engine "sing-box.exe"
+$payloadWt = Join-Path $engine "wintun.dll"
+if (-not (Test-Path $payloadExe)) { throw "payload Proxilience.exe missing" }
+if (-not (Test-Path $payloadSb)) { throw "payload sing-box.exe missing" }
+if (-not (Test-Path $payloadWt)) { throw "payload wintun.dll missing" }
+Write-Host "    smoke OK"
+
 # Portable only on demand — users get a single Setup.exe.
+$version = "1.6.0"
 if ($args -contains "-Portable") {
   $portable = Join-Path $out "portable"
+  if (Test-Path $portable) { Remove-Item $portable -Recurse -Force }
   Copy-Item $payload $portable -Recurse
-  Write-Host "    also wrote release\portable\"
+  $zip = Join-Path $out "Proxilience-$version-win-x64.zip"
+  if (Test-Path $zip) { Remove-Item $zip -Force }
+  Compress-Archive -Path (Join-Path $portable "*") -DestinationPath $zip -CompressionLevel Optimal
+  Write-Host "    also wrote release\portable\ and $([IO.Path]::GetFileName($zip))"
 }
+
+$hashes = @()
+$hashes += "$((Get-FileHash $setupExe -Algorithm SHA256).Hash)  Proxilience.Setup.exe"
+if (Test-Path (Join-Path $out "Proxilience-$version-win-x64.zip")) {
+  $zipName = "Proxilience-$version-win-x64.zip"
+  $hashes += "$((Get-FileHash (Join-Path $out $zipName) -Algorithm SHA256).Hash)  $zipName"
+}
+$hashes -join "`n" | Set-Content -Encoding ascii (Join-Path $out "checksums.txt")
+Write-Host "    wrote release\checksums.txt"
 
 $cert = $env:PROXILIENCE_CERT
 if ($cert -and (Test-Path $cert)) {
@@ -126,7 +150,12 @@ if ($cert -and (Test-Path $cert)) {
       $pwdArg = @("/p", $env:PROXILIENCE_CERT_PASSWORD)
     }
     & signtool.exe sign /fd SHA256 /f $cert @pwdArg /tr http://timestamp.digicert.com /td SHA256 $setupExe
+    & signtool.exe verify /pa /v $setupExe
+    Write-Host "    signature verified"
   }
+}
+else {
+  Write-Host "==> Signing skipped (set PROXILIENCE_CERT to enable)" -ForegroundColor DarkYellow
 }
 
 $setupSize = [math]::Round((Get-Item $setupExe).Length / 1MB, 1)

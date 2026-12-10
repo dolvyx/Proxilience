@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.IO;
 using Forms = System.Windows.Forms;
+using Proxilience.Models;
 using Proxilience.Shared;
 
 namespace Proxilience.Services;
@@ -9,11 +10,14 @@ public sealed class TrayService : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private bool _disposed;
+    private IReadOnlyList<ProxyProfile> _profiles = Array.Empty<ProxyProfile>();
+    private string? _activeProfileId;
 
     public event Action? ShowRequested;
     public event Action? StartRequested;
     public event Action? StopRequested;
     public event Action? ExitRequested;
+    public event Action<string>? ProfileSwitchRequested;
 
     public TrayService()
     {
@@ -45,12 +49,38 @@ public sealed class TrayService : IDisposable
         Loc.LanguageChanged += RebuildMenu;
     }
 
+    public void SetProfiles(IReadOnlyList<ProxyProfile> profiles, string? activeId)
+    {
+        _profiles = profiles;
+        _activeProfileId = activeId;
+        RebuildMenu();
+    }
+
     public void RebuildMenu()
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(Loc.T("app.tray.open"), null, (_, _) => ShowRequested?.Invoke());
         menu.Items.Add(Loc.T("app.start"), null, (_, _) => StartRequested?.Invoke());
         menu.Items.Add(Loc.T("app.stop"), null, (_, _) => StopRequested?.Invoke());
+
+        if (_profiles.Count > 0)
+        {
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            var profilesMenu = new Forms.ToolStripMenuItem(Loc.T("app.tray.profiles"));
+            foreach (var profile in _profiles)
+            {
+                var id = profile.Id;
+                var item = new Forms.ToolStripMenuItem(profile.Name)
+                {
+                    Checked = string.Equals(id, _activeProfileId, StringComparison.Ordinal)
+                };
+                item.Click += (_, _) => ProfileSwitchRequested?.Invoke(id);
+                profilesMenu.DropDownItems.Add(item);
+            }
+
+            menu.Items.Add(profilesMenu);
+        }
+
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(Loc.T("app.tray.exit"), null, (_, _) => ExitRequested?.Invoke());
         var old = _icon.ContextMenuStrip;

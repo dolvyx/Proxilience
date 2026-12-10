@@ -14,6 +14,25 @@ public sealed class ProxySettings : INotifyPropertyChanged
     private bool _tlsToProxy;
     private ProxyProtocol _protocol = ProxyProtocol.Http;
 
+    // WireGuard
+    private string _wgPrivateKey = string.Empty;
+    private string _wgPublicKey = string.Empty;
+    private string _wgPresharedKey = string.Empty;
+    private string _wgLocalAddress = string.Empty;
+    private string _wgDns = string.Empty;
+    private string _wgAllowedIps = "0.0.0.0/0, ::/0";
+    private int _wgKeepalive = 25;
+
+    // Shadowsocks / VMess / VLESS / Trojan extras
+    private string _ssMethod = "aes-256-gcm";
+    private string _uuid = string.Empty;
+    private int _alterId;
+    private string _security = "auto";
+    private string _flow = string.Empty;
+    private string _network = "tcp";
+    private string _sni = string.Empty;
+    private bool _tlsEnabled = true;
+
     public string Host
     {
         get => _host;
@@ -60,18 +79,111 @@ public sealed class ProxySettings : INotifyPropertyChanged
                 return;
             }
 
-            Port = value == ProxyProtocol.Socks5 ? SocksPort : HttpPort;
+            if (value == ProxyProtocol.Socks5)
+            {
+                Port = SocksPort > 0 ? SocksPort : 63729;
+            }
+            else if (value == ProxyProtocol.Http)
+            {
+                Port = HttpPort > 0 ? HttpPort : 63728;
+            }
         }
     }
 
-    /// <summary>
-    /// When true, connect to the proxy endpoint over TLS (true HTTPS proxy).
-    /// Ordinary HTTP CONNECT proxies that tunnel HTTPS leave this off.
-    /// </summary>
     public bool TlsToProxy
     {
         get => _tlsToProxy;
         set => SetField(ref _tlsToProxy, value);
+    }
+
+    public string WgPrivateKey
+    {
+        get => _wgPrivateKey;
+        set => SetField(ref _wgPrivateKey, value);
+    }
+
+    public string WgPublicKey
+    {
+        get => _wgPublicKey;
+        set => SetField(ref _wgPublicKey, value);
+    }
+
+    public string WgPresharedKey
+    {
+        get => _wgPresharedKey;
+        set => SetField(ref _wgPresharedKey, value);
+    }
+
+    public string WgLocalAddress
+    {
+        get => _wgLocalAddress;
+        set => SetField(ref _wgLocalAddress, value);
+    }
+
+    public string WgDns
+    {
+        get => _wgDns;
+        set => SetField(ref _wgDns, value);
+    }
+
+    public string WgAllowedIps
+    {
+        get => _wgAllowedIps;
+        set => SetField(ref _wgAllowedIps, value);
+    }
+
+    public int WgKeepalive
+    {
+        get => _wgKeepalive;
+        set => SetField(ref _wgKeepalive, value);
+    }
+
+    public string SsMethod
+    {
+        get => _ssMethod;
+        set => SetField(ref _ssMethod, value);
+    }
+
+    public string Uuid
+    {
+        get => _uuid;
+        set => SetField(ref _uuid, value);
+    }
+
+    public int AlterId
+    {
+        get => _alterId;
+        set => SetField(ref _alterId, value);
+    }
+
+    public string Security
+    {
+        get => _security;
+        set => SetField(ref _security, value);
+    }
+
+    public string Flow
+    {
+        get => _flow;
+        set => SetField(ref _flow, value);
+    }
+
+    public string Network
+    {
+        get => _network;
+        set => SetField(ref _network, value);
+    }
+
+    public string Sni
+    {
+        get => _sni;
+        set => SetField(ref _sni, value);
+    }
+
+    public bool TlsEnabled
+    {
+        get => _tlsEnabled;
+        set => SetField(ref _tlsEnabled, value);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

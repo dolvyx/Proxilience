@@ -20,33 +20,7 @@ public static class SingBoxConfigBuilder
 
         var globalProxy = config.ProxyAllTraffic || enabledRules.Count == 0;
 
-        var proxyOutbound = new JsonObject
-        {
-            ["type"] = config.Proxy.Protocol == ProxyProtocol.Socks5 ? "socks" : "http",
-            ["tag"] = "proxy",
-            ["server"] = config.Proxy.Host.Trim(),
-            ["server_port"] = config.Proxy.Port
-        };
-
-        if (config.Proxy.Protocol == ProxyProtocol.Socks5)
-        {
-            proxyOutbound["version"] = "5";
-        }
-
-        if (!string.IsNullOrWhiteSpace(config.Proxy.Username))
-        {
-            proxyOutbound["username"] = config.Proxy.Username;
-            proxyOutbound["password"] = config.Proxy.Password ?? string.Empty;
-        }
-
-        if (config.Proxy.TlsToProxy && config.Proxy.Protocol == ProxyProtocol.Http)
-        {
-            proxyOutbound["tls"] = new JsonObject
-            {
-                ["enabled"] = true,
-                ["server_name"] = config.Proxy.Host.Trim()
-            };
-        }
+        var proxyOutbound = BuildProxyOutbound(config.Proxy);
 
         var processNames = new JsonArray();
         var processPaths = new JsonArray();
@@ -103,7 +77,7 @@ public static class SingBoxConfigBuilder
 
         AddBypassRules(routeRules, config.BypassHosts);
 
-        // HTTP CONNECT doesn't carry UDP — send UDP direct (or use SOCKS5 for full proxy).
+        // HTTP CONNECT doesn't carry UDP — send UDP direct (or use SOCKS5 / tunnel for full proxy).
         if (config.Proxy.Protocol == ProxyProtocol.Http)
         {
             routeRules.Add(new JsonObject
@@ -199,6 +173,171 @@ public static class SingBoxConfigBuilder
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static JsonObject BuildProxyOutbound(ProxySettings proxy)
+    {
+        return proxy.Protocol switch
+        {
+            ProxyProtocol.Socks5 => BuildSocksHttp(proxy, socks: true),
+            ProxyProtocol.Http => BuildSocksHttp(proxy, socks: false),
+            ProxyProtocol.WireGuard => BuildWireGuard(proxy),
+            ProxyProtocol.Shadowsocks => new JsonObject
+            {
+                ["type"] = "shadowsocks",
+                ["tag"] = "proxy",
+                ["server"] = proxy.Host.Trim(),
+                ["server_port"] = proxy.Port,
+                ["method"] = string.IsNullOrWhiteSpace(proxy.SsMethod) ? "aes-256-gcm" : proxy.SsMethod,
+                ["password"] = proxy.Password ?? string.Empty
+            },
+            ProxyProtocol.Vmess => BuildVmess(proxy),
+            ProxyProtocol.Vless => BuildVless(proxy),
+            ProxyProtocol.Trojan => BuildTrojan(proxy),
+            _ => BuildSocksHttp(proxy, socks: false)
+        };
+    }
+
+    private static JsonObject BuildSocksHttp(ProxySettings proxy, bool socks)
+    {
+        var o = new JsonObject
+        {
+            ["type"] = socks ? "socks" : "http",
+            ["tag"] = "proxy",
+            ["server"] = proxy.Host.Trim(),
+            ["server_port"] = proxy.Port
+        };
+
+        if (socks)
+        {
+            o["version"] = "5";
+        }
+
+        if (!string.IsNullOrWhiteSpace(proxy.Username))
+        {
+            o["username"] = proxy.Username;
+            o["password"] = proxy.Password ?? string.Empty;
+        }
+
+        if (proxy.TlsToProxy && !socks)
+        {
+            o["tls"] = new JsonObject
+            {
+                ["enabled"] = true,
+                ["server_name"] = proxy.Host.Trim()
+            };
+        }
+
+        return o;
+    }
+
+    private static JsonObject BuildWireGuard(ProxySettings proxy)
+    {
+        var local = new JsonArray();
+        foreach (var part in (proxy.WgLocalAddress ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            local.Add(part);
+        }
+
+        if (local.Count == 0)
+        {
+            local.Add("10.0.0.2/32");
+        }
+
+        var o = new JsonObject
+        {
+            ["type"] = "wireguard",
+            ["tag"] = "proxy",
+            ["server"] = proxy.Host.Trim(),
+            ["server_port"] = proxy.Port,
+            ["local_address"] = local,
+            ["private_key"] = proxy.WgPrivateKey.Trim(),
+            ["peer_public_key"] = proxy.WgPublicKey.Trim(),
+            ["mtu"] = 1408
+        };
+
+        if (!string.IsNullOrWhiteSpace(proxy.WgPresharedKey))
+        {
+            o["pre_shared_key"] = proxy.WgPresharedKey.Trim();
+        }
+
+        if (proxy.WgKeepalive > 0)
+        {
+            o["persistent_keepalive_interval"] = proxy.WgKeepalive;
+        }
+
+        return o;
+    }
+
+    private static JsonObject BuildVmess(ProxySettings proxy)
+    {
+        var o = new JsonObject
+        {
+            ["type"] = "vmess",
+            ["tag"] = "proxy",
+            ["server"] = proxy.Host.Trim(),
+            ["server_port"] = proxy.Port,
+            ["uuid"] = proxy.Uuid.Trim(),
+            ["security"] = string.IsNullOrWhiteSpace(proxy.Security) ? "auto" : proxy.Security,
+            ["alter_id"] = proxy.AlterId
+        };
+
+        if (proxy.TlsEnabled)
+        {
+            o["tls"] = new JsonObject
+            {
+                ["enabled"] = true,
+                ["server_name"] = string.IsNullOrWhiteSpace(proxy.Sni) ? proxy.Host.Trim() : proxy.Sni.Trim()
+            };
+        }
+
+        return o;
+    }
+
+    private static JsonObject BuildVless(ProxySettings proxy)
+    {
+        var o = new JsonObject
+        {
+            ["type"] = "vless",
+            ["tag"] = "proxy",
+            ["server"] = proxy.Host.Trim(),
+            ["server_port"] = proxy.Port,
+            ["uuid"] = proxy.Uuid.Trim()
+        };
+
+        if (!string.IsNullOrWhiteSpace(proxy.Flow))
+        {
+            o["flow"] = proxy.Flow.Trim();
+        }
+
+        if (proxy.TlsEnabled)
+        {
+            o["tls"] = new JsonObject
+            {
+                ["enabled"] = true,
+                ["server_name"] = string.IsNullOrWhiteSpace(proxy.Sni) ? proxy.Host.Trim() : proxy.Sni.Trim()
+            };
+        }
+
+        return o;
+    }
+
+    private static JsonObject BuildTrojan(ProxySettings proxy)
+    {
+        var o = new JsonObject
+        {
+            ["type"] = "trojan",
+            ["tag"] = "proxy",
+            ["server"] = proxy.Host.Trim(),
+            ["server_port"] = proxy.Port,
+            ["password"] = proxy.Password ?? string.Empty,
+            ["tls"] = new JsonObject
+            {
+                ["enabled"] = true,
+                ["server_name"] = string.IsNullOrWhiteSpace(proxy.Sni) ? proxy.Host.Trim() : proxy.Sni.Trim()
+            }
+        };
+        return o;
     }
 
     private static void AddBypassRules(JsonArray routeRules, IEnumerable<string> bypassHosts)

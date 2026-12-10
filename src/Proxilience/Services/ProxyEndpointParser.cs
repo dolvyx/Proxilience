@@ -19,18 +19,29 @@ public static class ProxyEndpointParser
         @"^(?<host>[^:\s]+):(?<port>\d{1,5})$",
         RegexOptions.Compiled);
 
-    /// <summary>
-    /// Normalizes pasted proxy strings like ip:port:user:pass into discrete fields.
-    /// </summary>
     public static void Normalize(ProxySettings settings)
     {
+        if (settings.Protocol is ProxyProtocol.WireGuard
+            or ProxyProtocol.Shadowsocks
+            or ProxyProtocol.Vmess
+            or ProxyProtocol.Vless
+            or ProxyProtocol.Trojan)
+        {
+            return;
+        }
+
         var raw = (settings.Host ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(raw))
         {
             return;
         }
 
-        // Strip scheme if present.
+        if (raw.StartsWith("socks5://", StringComparison.OrdinalIgnoreCase)
+            || raw.StartsWith("socks://", StringComparison.OrdinalIgnoreCase))
+        {
+            settings.Protocol = ProxyProtocol.Socks5;
+        }
+
         raw = Regex.Replace(raw, @"^(https?|socks5?)://", string.Empty, RegexOptions.IgnoreCase);
 
         var match = UserPassAtHost.Match(raw);
@@ -66,8 +77,9 @@ public static class ProxyEndpointParser
             throw new InvalidOperationException(Loc.T("svc.parse.hostRequired"));
         }
 
-        // Still looks like an unparsed ip:port:user:pass blob.
-        if (settings.Host.Count(c => c == ':') >= 2 && !IPAddress.TryParse(settings.Host, out _))
+        if ((settings.Protocol is ProxyProtocol.Http or ProxyProtocol.Socks5)
+            && settings.Host.Count(c => c == ':') >= 2
+            && !IPAddress.TryParse(settings.Host, out _))
         {
             throw new InvalidOperationException(Loc.T("svc.parse.hostAmbiguous"));
         }
@@ -75,6 +87,41 @@ public static class ProxyEndpointParser
         if (settings.Port is < 1 or > 65535)
         {
             throw new InvalidOperationException(Loc.T("svc.parse.portRange"));
+        }
+
+        switch (settings.Protocol)
+        {
+            case ProxyProtocol.WireGuard:
+                if (string.IsNullOrWhiteSpace(settings.WgPrivateKey)
+                    || string.IsNullOrWhiteSpace(settings.WgPublicKey))
+                {
+                    throw new InvalidOperationException(Loc.T("svc.parse.wg.keys"));
+                }
+
+                break;
+            case ProxyProtocol.Shadowsocks:
+                if (string.IsNullOrWhiteSpace(settings.Password)
+                    || string.IsNullOrWhiteSpace(settings.SsMethod))
+                {
+                    throw new InvalidOperationException(Loc.T("svc.parse.ss.need"));
+                }
+
+                break;
+            case ProxyProtocol.Vmess:
+            case ProxyProtocol.Vless:
+                if (string.IsNullOrWhiteSpace(settings.Uuid))
+                {
+                    throw new InvalidOperationException(Loc.T("svc.parse.uuid"));
+                }
+
+                break;
+            case ProxyProtocol.Trojan:
+                if (string.IsNullOrWhiteSpace(settings.Password))
+                {
+                    throw new InvalidOperationException(Loc.T("svc.parse.trojan.pass"));
+                }
+
+                break;
         }
     }
 

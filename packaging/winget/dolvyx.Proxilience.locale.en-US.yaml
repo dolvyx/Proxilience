@@ -1,0 +1,20 @@
+PackageIdentifier: dolvyx.Proxilience
+PackageVersion: 1.6.0
+PackageLocale: en-US
+Publisher: dolvyx
+PublisherUrl: https://github.com/dolvyx/Proxilience
+PublisherSupportUrl: https://github.com/dolvyx/Proxilience/issues
+Author: dolvyx
+PackageName: Proxilience
+PackageUrl: https://github.com/dolvyx/Proxilience
+License: Proprietary
+ShortDescription: Smart per-app / global proxy for Windows (HTTP, SOCKS5, WireGuard, SS, VMess, VLESS, Trojan).
+Description: Proxilience routes selected apps or all traffic through HTTP/SOCKS5 or tunnel outbounds via sing-box. Requires administrator consent.
+Tags:
+  - proxy
+  - socks5
+  - wireguard
+  - windows
+ReleaseNotesUrl: https://github.com/dolvyx/Proxilience/releases/tag/v1.6.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
