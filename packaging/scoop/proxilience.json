@@ -1,12 +1,12 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Smart per-app / global proxy for Windows. Requires administrator.",
   "homepage": "https://github.com/dolvyx/Proxilience",
   "license": "Proprietary",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/dolvyx/Proxilience/releases/download/v1.6.1/Proxilience-1.6.1-win-x64.zip",
-      "hash": "a6f49f94f6f4b0ab1f236766858ff32982a15512122d2a9695bc9218cd1ff6cb"
+      "url": "https://github.com/dolvyx/Proxilience/releases/download/v1.6.2/Proxilience-1.6.2-win-x64.zip",
+      "hash": "5b867b93b9c2e7388223b4db166c809adb378758f124837cad8bb002366d7890"
     }
   },
   "bin": "Proxilience.exe",

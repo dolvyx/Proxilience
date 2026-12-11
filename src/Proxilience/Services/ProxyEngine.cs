@@ -101,7 +101,7 @@ public sealed class ProxyEngine : IDisposable
         LogReceived?.Invoke(Loc.T("svc.engine.started"));
         StateChanged?.Invoke();
 
-        await Task.Delay(1500, ct);
+        await WaitForEarlyExitAsync(_process, TimeSpan.FromMilliseconds(1500), ct);
         if (_process.HasExited)
         {
             var code = _process.ExitCode;
@@ -116,7 +116,7 @@ public sealed class ProxyEngine : IDisposable
             {
                 progress?.Report(Loc.T("svc.engine.busy"));
                 await CleanupOrphansAsync(progress, ct);
-                await Task.Delay(2000, ct);
+                await WaitUntilNoSingBoxAsync(TimeSpan.FromMilliseconds(2000), ct);
                 await StartFreshAsync(ct);
                 return;
             }
@@ -189,7 +189,7 @@ public sealed class ProxyEngine : IDisposable
         LogReceived?.Invoke(Loc.T("svc.engine.startedRetry"));
         StateChanged?.Invoke();
 
-        await Task.Delay(2000, ct);
+        await WaitForEarlyExitAsync(_process, TimeSpan.FromMilliseconds(2000), ct);
         if (_process.HasExited)
         {
             var code = _process.ExitCode;
@@ -233,8 +233,64 @@ public sealed class ProxyEngine : IDisposable
     private async Task CleanupOrphansAsync(IProgress<string>? progress, CancellationToken ct)
     {
         KillOrphanSingBox();
-        await Task.Delay(1200, ct);
+        await WaitUntilNoSingBoxAsync(TimeSpan.FromMilliseconds(800), ct);
         progress?.Report(Loc.T("svc.engine.cleanupDone"));
+    }
+
+    /// <summary>Poll until the process crashes early, or the grace window elapses.</summary>
+    private static async Task WaitForEarlyExitAsync(Process process, TimeSpan grace, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow + grace;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (process.HasExited)
+            {
+                return;
+            }
+
+            var remaining = deadline - DateTime.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+            {
+                return;
+            }
+
+            await Task.Delay(remaining > TimeSpan.FromMilliseconds(150) ? TimeSpan.FromMilliseconds(150) : remaining, ct);
+        }
+    }
+
+    private static async Task WaitUntilNoSingBoxAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            Process[]? procs = null;
+            try
+            {
+                procs = Process.GetProcessesByName("sing-box");
+                if (procs.Length == 0)
+                {
+                    return;
+                }
+            }
+            finally
+            {
+                if (procs is not null)
+                {
+                    foreach (var p in procs)
+                    {
+                        p.Dispose();
+                    }
+                }
+            }
+
+            var remaining = deadline - DateTime.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+            {
+                return;
+            }
+
+            await Task.Delay(remaining > TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : remaining, ct);
+        }
     }
 
     private void KillOrphanSingBox()

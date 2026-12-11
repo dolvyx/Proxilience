@@ -84,21 +84,38 @@ public partial class MainWindow : Window
         ApplyLocalization();
         RefreshExtraFields();
 
-        _engine.LogReceived += line => Dispatcher.Invoke(() => AppendLog(line));
-        _engine.StateChanged += () => Dispatcher.Invoke(RefreshUiState);
+        _engine.LogReceived += line => Dispatcher.BeginInvoke(() => AppendLog(line));
+        _engine.StateChanged += () => Dispatcher.BeginInvoke(RefreshUiState);
         _engine.UnexpectedExit += () => Dispatcher.InvokeAsync(() => OnUnexpectedExitAsync());
 
-        _tray.ShowRequested += () => Dispatcher.Invoke(ShowFromTray);
+        _tray.ShowRequested += () => Dispatcher.BeginInvoke(ShowFromTray);
         _tray.StartRequested += () => Dispatcher.InvokeAsync(() => StartInternalAsync());
-        _tray.StopRequested += () => Dispatcher.Invoke(StopFromTray);
-        _tray.ExitRequested += () => Dispatcher.Invoke(ExitFromTray);
+        _tray.StopRequested += () => Dispatcher.BeginInvoke(StopFromTray);
+        _tray.ExitRequested += () => Dispatcher.BeginInvoke(ExitFromTray);
         _tray.ProfileSwitchRequested += id => Dispatcher.InvokeAsync(() => SwitchProfileFromTrayAsync(id));
         _tray.Show();
         _tray.SetProfiles(_config.Profiles.ToList(), _config.ActiveProfileId);
         _tray.SetStatus(false, Loc.T("app.tray.tip.stop"));
 
+        // Migrate legacy HKCU Run → Task Scheduler as soon as config is known.
+        try
+        {
+            AutostartService.SetEnabled(_config.StartWithWindows);
+        }
+        catch
+        {
+            // Non-fatal on startup; settings toggle still surfaces errors.
+        }
+
+        if (_autoStart)
+        {
+            WindowState = WindowState.Minimized;
+            ShowInTaskbar = false;
+            Visibility = Visibility.Hidden;
+        }
+
         RefreshUiState();
-        if (!_quietMode)
+        if (!_quietMode && !_autoStart)
         {
             AppendLog(Loc.T("app.ready"));
         }
@@ -106,6 +123,15 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             _uiReady = true;
+
+            if (_autoStart)
+            {
+                Hide();
+                ShowInTaskbar = false;
+                await StartInternalAsync();
+                return;
+            }
+
             if (!_config.OnboardingCompleted)
             {
                 var onboarding = new OnboardingWindow(_config) { Owner = this };
@@ -119,7 +145,7 @@ public partial class MainWindow : Window
                 RefreshUiState();
             }
 
-            if (_autoStart || _config.StartProxyOnLaunch)
+            if (_config.StartProxyOnLaunch)
             {
                 await StartInternalAsync();
             }
@@ -153,8 +179,10 @@ public partial class MainWindow : Window
 
     private void ShowFromTray()
     {
+        ShowInTaskbar = true;
         Show();
         WindowState = WindowState.Normal;
+        Visibility = Visibility.Visible;
         Activate();
     }
 

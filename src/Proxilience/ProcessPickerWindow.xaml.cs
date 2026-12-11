@@ -13,6 +13,7 @@ public partial class ProcessPickerWindow : Window
 
     private readonly ObservableCollection<ProcessItem> _all = new();
     private readonly ObservableCollection<ProcessItem> _view = new();
+    private bool _refreshing;
 
     public ProcessItem? Selected { get; private set; }
 
@@ -21,7 +22,7 @@ public partial class ProcessPickerWindow : Window
         InitializeComponent();
         ProcessList.ItemsSource = _view;
         ApplyLocalization();
-        Loaded += (_, _) => Refresh();
+        Loaded += async (_, _) => await RefreshAsync();
     }
 
     private void ApplyLocalization()
@@ -36,7 +37,7 @@ public partial class ProcessPickerWindow : Window
         ColPath.Header = Loc.T("picker.path");
     }
 
-    private void Refresh_Click(object sender, RoutedEventArgs e) => Refresh();
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
 
     private void FilterBox_OnTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => ApplyFilter();
 
@@ -64,9 +65,36 @@ public partial class ProcessPickerWindow : Window
         Close();
     }
 
-    private void Refresh()
+    private async Task RefreshAsync()
     {
-        _all.Clear();
+        if (_refreshing)
+        {
+            return;
+        }
+
+        _refreshing = true;
+        BtnRefresh.IsEnabled = false;
+        try
+        {
+            var items = await Task.Run(EnumerateProcesses);
+            _all.Clear();
+            foreach (var item in items)
+            {
+                _all.Add(item);
+            }
+
+            ApplyFilter();
+        }
+        finally
+        {
+            _refreshing = false;
+            BtnRefresh.IsEnabled = true;
+        }
+    }
+
+    private static List<ProcessItem> EnumerateProcesses()
+    {
+        var result = new List<ProcessItem>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in Process.GetProcesses().OrderBy(p => p.ProcessName, StringComparer.OrdinalIgnoreCase))
         {
@@ -78,7 +106,7 @@ public partial class ProcessPickerWindow : Window
                     continue;
                 }
 
-                _all.Add(new ProcessItem(p.ProcessName + ".exe", path));
+                result.Add(new ProcessItem(p.ProcessName + ".exe", path));
             }
             catch
             {
@@ -90,7 +118,7 @@ public partial class ProcessPickerWindow : Window
             }
         }
 
-        ApplyFilter();
+        return result;
     }
 
     private void ApplyFilter()

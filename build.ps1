@@ -117,7 +117,7 @@ if (-not (Test-Path $payloadWt)) { throw "payload wintun.dll missing" }
 Write-Host "    smoke OK"
 
 # Portable only on demand — users get a single Setup.exe.
-$version = "1.6.1"
+$version = "1.6.2"
 if ($args -contains "-Portable") {
   $portable = Join-Path $out "portable"
   if (Test-Path $portable) { Remove-Item $portable -Recurse -Force }
