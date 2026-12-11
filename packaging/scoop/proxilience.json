@@ -1,30 +1,30 @@
 {
-  "version": "1.6.2",
-  "description": "Smart per-app / global proxy for Windows. Requires administrator.",
-  "homepage": "https://github.com/dolvyx/Proxilience",
-  "license": "Proprietary",
-  "architecture": {
-    "64bit": {
-      "url": "https://github.com/dolvyx/Proxilience/releases/download/v1.6.2/Proxilience-1.6.2-win-x64.zip",
-      "hash": "5b867b93b9c2e7388223b4db166c809adb378758f124837cad8bb002366d7890"
-    }
-  },
-  "bin": "Proxilience.exe",
-  "shortcuts": [
-    [
-      "Proxilience.exe",
-      "Proxilience"
-    ]
-  ],
-  "checkver": {
-    "github": "https://github.com/dolvyx/Proxilience"
-  },
-  "autoupdate": {
-    "architecture": {
-      "64bit": {
-        "url": "https://github.com/dolvyx/Proxilience/releases/download/v$version/Proxilience-$version-win-x64.zip"
-      }
-    }
-  },
-  "notes": "Proxilience must run elevated (administrator)."
+    "version":  "1.6.3",
+    "description":  "Smart per-app / global proxy for Windows. Requires administrator.",
+    "homepage":  "https://github.com/dolvyx/Proxilience",
+    "license":  "Proprietary",
+    "architecture":  {
+                         "64bit":  {
+                                       "url":  "https://github.com/dolvyx/Proxilience/releases/download/v1.6.3/Proxilience-1.6.3-win-x64.zip",
+                                       "hash":  "d49cf3fdcb9eb103f6555b963cc81a72b861fb1255e9fd1b2e761a2ffee9815b"
+                                   }
+                     },
+    "bin":  "Proxilience.exe",
+    "shortcuts":  [
+                      [
+                          "Proxilience.exe",
+                          "Proxilience"
+                      ]
+                  ],
+    "checkver":  {
+                     "github":  "https://github.com/dolvyx/Proxilience"
+                 },
+    "autoupdate":  {
+                       "architecture":  {
+                                            "64bit":  {
+                                                          "url":  "https://github.com/dolvyx/Proxilience/releases/download/v$version/Proxilience-$version-win-x64.zip"
+                                                      }
+                                        }
+                   },
+    "notes":  "Proxilience must run elevated (administrator)."
 }

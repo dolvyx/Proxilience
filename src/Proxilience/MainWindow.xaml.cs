@@ -48,7 +48,8 @@ public partial class MainWindow : Window
 
         var args = Environment.GetCommandLineArgs();
         _autoStart = args.Any(a => string.Equals(a, "--autostart", StringComparison.OrdinalIgnoreCase));
-        _quietMode = args.Any(a => string.Equals(a, "--quiet", StringComparison.OrdinalIgnoreCase));
+        _quietMode = _autoStart
+                     || args.Any(a => string.Equals(a, "--quiet", StringComparison.OrdinalIgnoreCase));
 
         _config = _store.Load();
         _config.EnsureMigrated();
@@ -157,7 +158,7 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized && _config.MinimizeToTray)
         {
             Hide();
-            _tray.Balloon("Proxilience", Loc.T("app.tray.minimized"));
+            TrayBalloon(Loc.T("app.tray.minimized"));
         }
     }
 
@@ -167,7 +168,7 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             Hide();
-            _tray.Balloon("Proxilience", Loc.T("app.tray.running"));
+            TrayBalloon(Loc.T("app.tray.running"));
             return;
         }
 
@@ -824,6 +825,8 @@ public partial class MainWindow : Window
         AllTrafficBox.Content = Loc.T("app.allTraffic");
         BtnTestProxy.Content = Loc.T("app.test");
         BtnPasteProxy.Content = Loc.T("app.proxy.paste");
+        BtnPasteProfile.Content = Loc.T("app.proxy.pasteProfile");
+        BtnExportDiag.Content = Loc.T("app.log.export");
         BtnImportProxy.Content = Loc.T("app.proxy.import");
         ExtraHint.Text = Loc.T("app.proxy.extra");
         BtnSave.Content = Loc.T("app.save");
@@ -956,6 +959,7 @@ public partial class MainWindow : Window
         StatusBarReady.Text = ready;
         StatusBarEndpoint.Text = $"{_config.Proxy.Protocol} {_config.Proxy.Host}:{_config.Proxy.Port}";
         StatusBarMode.Text = _config.ProxyAllTraffic ? Loc.T("app.subtitle.all") : Loc.T("app.subtitle.rules");
+        StatusBarHint.Text = BuildTrafficHint(running);
         SubtitleText.Text = StatusBarMode.Text;
         _tray.SetStatus(running, running ? Loc.T("app.tray.tip.run") : Loc.T("app.tray.tip.stop"));
 
@@ -975,6 +979,48 @@ public partial class MainWindow : Window
             StatusPill.Background = (Brush)FindResource("SurfaceRaised");
             StatusPill.BorderBrush = (Brush)FindResource("Line");
         }
+    }
+
+    private string BuildTrafficHint(bool running)
+    {
+        if (!Elevation.IsElevated())
+        {
+            return Loc.T("app.hint.needAdmin");
+        }
+
+        if (running)
+        {
+            return Loc.T("app.hint.running");
+        }
+
+        if (!_downloader.IsInstalled())
+        {
+            return Loc.T("app.hint.engineMissing");
+        }
+
+        if (string.IsNullOrWhiteSpace(_config.Proxy.Host)
+            && string.IsNullOrWhiteSpace(_config.Proxy.WgPrivateKey))
+        {
+            return Loc.T("app.hint.noHost");
+        }
+
+        var enabledRules = _config.Rules.Count(r => r.Enabled && !string.IsNullOrWhiteSpace(r.Path));
+        if (!_config.ProxyAllTraffic && enabledRules == 0)
+        {
+            return Loc.T("app.hint.noRules");
+        }
+
+        return Loc.T("app.hint.stopped");
+    }
+
+    private void TrayBalloon(string text)
+    {
+        if (_quietMode)
+        {
+            return;
+        }
+
+        _tray.Balloon("Proxilience", text);
     }
 
     private void Nav_Click(object sender, RoutedEventArgs e)
@@ -1069,6 +1115,48 @@ public partial class MainWindow : Window
             }
 
             ApplyImported(ProxyImportService.ImportText(Clipboard.GetText()));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Proxilience", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void PasteProfile_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!Clipboard.ContainsText())
+            {
+                MessageBox.Show(this, Loc.T("svc.import.empty"), "Proxilience",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var imported = ProxyImportService.ImportText(Clipboard.GetText());
+            PersistFieldsToActive(rebindUi: false);
+            var name = string.IsNullOrWhiteSpace(imported.Summary)
+                ? string.Format(Loc.T("app.profile.defaultName"), _config.Profiles.Count + 1)
+                : Truncate(imported.Summary, 40);
+            var profile = new ProxyProfile
+            {
+                Name = name,
+                Proxy = imported.Settings
+            };
+            EnsureProxyDefaults(profile.Proxy);
+            _config.Profiles.Add(profile);
+            _config.ActiveProfileId = profile.Id;
+            _config.SyncProxyFromActiveProfile();
+            DataContext = null;
+            DataContext = _config;
+            SyncPasswordBox();
+            SyncProtocolBox();
+            SyncProfileBox();
+            RefreshExtraFields();
+            _tray.SetProfiles(_config.Profiles.ToList(), _config.ActiveProfileId);
+            Persist();
+            AppendLog(string.Format(Loc.T("app.proxy.pasteProfile.ok"), profile.Name));
+            RefreshUiState();
         }
         catch (Exception ex)
         {
@@ -1202,7 +1290,7 @@ public partial class MainWindow : Window
         }
 
         var url =
-            "https://github.com/dolvyx/Proxilience/issues/new?title="
+            "https://github.com/dolvyx/Proxilience/issues/new?template=bug_report.yml&title="
             + Uri.EscapeDataString("Support: Proxilience " + AppUpdater.CurrentVersion)
             + "&body="
             + Uri.EscapeDataString("```\n" + Truncate(body, 3500) + "\n```");
@@ -1216,6 +1304,33 @@ public partial class MainWindow : Window
         }
 
         AppendLog(Loc.T("app.log.reportOpened"));
+    }
+
+    private void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = Loc.T("app.diagnose.exportTitle"),
+            Filter = Loc.T("app.diagnose.exportFilter"),
+            FileName = $"proxilience-diag-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
+            AddExtension = true,
+            DefaultExt = ".txt"
+        };
+        if (dlg.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            File.WriteAllText(dlg.FileName, BuildSupportBundle(redact: true));
+            AppendLog(string.Format(Loc.T("app.log.exported"), dlg.FileName));
+        }
+        catch (Exception ex)
+        {
+            AppendLog(ex.Message, "error");
+            ShowBanner(ex.Message, danger: true);
+        }
     }
 
     private void AddBypassFromLog_Click(object sender, RoutedEventArgs e)
@@ -1244,14 +1359,18 @@ public partial class MainWindow : Window
         var sb = new StringBuilder();
         sb.AppendLine($"Proxilience {AppUpdater.CurrentVersion}");
         sb.AppendLine(Environment.OSVersion.ToString());
+        sb.AppendLine($"Elevated={Elevation.IsElevated()} EngineInstalled={_downloader.IsInstalled()} Running={_engine.IsRunning}");
+        sb.AppendLine($"Autostart={AutostartService.IsEnabled()} Quiet={_quietMode}");
         sb.AppendLine($"Lang={Loc.Code} Protocol={_config.Proxy.Protocol} Host={_config.Proxy.Host} Port={_config.Proxy.Port}");
+        sb.AppendLine($"AllTraffic={_config.ProxyAllTraffic} Rules={_config.Rules.Count(r => r.Enabled)} Profiles={_config.Profiles.Count}");
+        sb.AppendLine($"Hint={BuildTrafficHint(_engine.IsRunning)}");
         if (!redact)
         {
             sb.AppendLine($"User={_config.Proxy.Username}");
         }
 
         sb.AppendLine("--- log ---");
-        foreach (var line in _log.TakeLast(80))
+        foreach (var line in _log.TakeLast(120))
         {
             var text = line.Text;
             if (redact)
@@ -1260,6 +1379,25 @@ public partial class MainWindow : Window
             }
 
             sb.AppendLine($"[{line.Time}] [{line.Kind}] {text}");
+        }
+
+        try
+        {
+            if (File.Exists(_engine.LogPath))
+            {
+                sb.AppendLine("--- sing-box tail ---");
+                foreach (var line in File.ReadLines(_engine.LogPath).TakeLast(40))
+                {
+                    var text = redact
+                        ? Regex.Replace(line, @"(password|pass|key)=([^\s]+)", "$1=***", RegexOptions.IgnoreCase)
+                        : line;
+                    sb.AppendLine(text);
+                }
+            }
+        }
+        catch
+        {
+            // ignore
         }
 
         return sb.ToString();

@@ -1,0 +1,66 @@
+name: Bug report
+description: Something broke or hung — include diagnostics export when possible
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. In Proxilience open **Log → Export…** (or Report) and paste the redacted bundle below.
+  - type: input
+    id: version
+    attributes:
+      label: Proxilience version
+      placeholder: "1.6.3"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol / import type
+      options:
+        - HTTP
+        - SOCKS5
+        - WireGuard (.conf)
+        - Shadowsocks / VMess / VLESS / Trojan URI
+        - Clash YAML
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Enable Start with Windows
+        2. Reboot
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+    validations:
+      required: true
+  - type: textarea
+    id: diag
+    attributes:
+      label: Diagnostics export (redacted)
+      description: Paste from Log → Export… Prefer full file contents.
+      render: shell
+    validations:
+      required: false

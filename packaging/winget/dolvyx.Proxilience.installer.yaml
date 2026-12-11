@@ -1,6 +1,6 @@
 # Template for winget-pkgs PR. Replace SHA256 after each release.
 PackageIdentifier: dolvyx.Proxilience
-PackageVersion: 1.6.2
+PackageVersion: 1.6.3
 InstallerLocale: en-US
 InstallerType: exe
 Scope: user
@@ -14,8 +14,8 @@ InstallerSuccessCodes:
   - 0
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/dolvyx/Proxilience/releases/download/v1.6.2/Proxilience.Setup.exe
-    InstallerSha256: A0ADDACE16977BDDA383C153C16040A803CA61907D3557B4DF21B7538B468AB2
+    InstallerUrl: https://github.com/dolvyx/Proxilience/releases/download/v1.6.3/Proxilience.Setup.exe
+    InstallerSha256: EDF8AF79E36AFC32C9F9BC22AE00E50A262AAD8ABD4A1C0F11C70D4A388215DE
     ElevationRequirement: elevatesSelf
 ManifestType: installer
 ManifestVersion: 1.6.0

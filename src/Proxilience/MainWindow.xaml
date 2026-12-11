@@ -66,7 +66,9 @@
           <TextBlock x:Name="StatusBarEndpoint" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11"
                      Foreground="{StaticResource Text}" Margin="0,0,16,0"/>
           <TextBlock x:Name="StatusBarMode" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11"
-                     Foreground="{StaticResource Muted}"/>
+                     Foreground="{StaticResource Muted}" Margin="0,0,16,0"/>
+          <TextBlock x:Name="StatusBarHint" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11"
+                     Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
         </StackPanel>
         <TextBlock x:Name="VersionText" HorizontalAlignment="Right" VerticalAlignment="Center"
                    Foreground="{StaticResource Accent}" FontFamily="{StaticResource MonoFont}" FontSize="11"/>
@@ -176,6 +178,7 @@
                   <StackPanel Grid.Row="12" Grid.ColumnSpan="3" Orientation="Horizontal">
                     <Button x:Name="BtnTestProxy" Content="Test" Style="{StaticResource Btn}" Click="TestProxy_Click" Margin="0,0,6,0"/>
                     <Button x:Name="BtnPasteProxy" Content="Paste" Style="{StaticResource BtnGhost}" Click="PasteProxy_Click" Margin="0,0,6,0"/>
+                    <Button x:Name="BtnPasteProfile" Content="Paste as profile" Style="{StaticResource BtnGhost}" Click="PasteProfile_Click" Margin="0,0,6,0"/>
                     <Button x:Name="BtnImportProxy" Content="Import…" Style="{StaticResource BtnGhost}" Click="ImportProxy_Click" Margin="0,0,6,0"/>
                     <Button x:Name="BtnSave" Content="Save" Style="{StaticResource BtnGhost}" Click="SaveButton_Click"/>
                   </StackPanel>
@@ -281,6 +284,7 @@
                     <ComboBoxItem x:Name="LogFilterInfo" Content="Info" Tag="info"/>
                   </ComboBox>
                   <Button x:Name="BtnCopyLog" Content="Copy" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Margin="0,0,4,0" Click="CopyLog_Click"/>
+                  <Button x:Name="BtnExportDiag" Content="Export…" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Margin="0,0,4,0" Click="ExportDiagnostics_Click"/>
                   <Button x:Name="BtnReportIssue" Content="Report" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Margin="0,0,4,0" Click="ReportIssue_Click"/>
                   <Button x:Name="BtnAddBypassHint" Content="+ bypass" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Margin="0,0,4,0" Click="AddBypassFromLog_Click"/>
                   <Button x:Name="BtnClearLog" Content="Clear" Style="{StaticResource BtnGhost}" Height="26" Padding="8,0" Click="ClearLogButton_Click"/>

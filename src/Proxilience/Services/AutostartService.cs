@@ -190,7 +190,7 @@ public static class AutostartService
             actions = Get(definition, "Actions");
             action = Invoke(actions, "Create", TaskActionExec);
             Set(action, "Path", exePath);
-            Set(action, "Arguments", "--autostart");
+            Set(action, "Arguments", "--autostart --quiet");
             var dir = Path.GetDirectoryName(exePath);
             if (!string.IsNullOrWhiteSpace(dir))
             {

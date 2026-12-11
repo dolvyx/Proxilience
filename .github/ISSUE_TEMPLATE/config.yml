@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Releases / download
+    url: https://github.com/dolvyx/Proxilience/releases/latest
+    about: Get the latest Proxilience.Setup.exe
+  - name: Discussions / ideas
+    url: https://github.com/dolvyx/Proxilience/issues/new?labels=enhancement
+    about: Feature ideas — open an issue with the enhancement label

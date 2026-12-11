@@ -92,6 +92,38 @@ function Get-SingBox {
 
 Get-SingBox
 
+$version = "1.6.3"
+$payloadExe = Join-Path $payload "Proxilience.exe"
+$payloadSb = Join-Path $engine "sing-box.exe"
+$payloadWt = Join-Path $engine "wintun.dll"
+
+function Invoke-ProxilienceSign([string]$path) {
+  $cert = $env:PROXILIENCE_CERT
+  if (-not $cert -or -not (Test-Path $cert)) { return $false }
+  $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+  if (-not $signtool) {
+    Write-Host "    signtool.exe not found — skip $([IO.Path]::GetFileName($path))" -ForegroundColor Yellow
+    return $false
+  }
+  $pwdArg = @()
+  if ($env:PROXILIENCE_CERT_PASSWORD) {
+    $pwdArg = @("/p", $env:PROXILIENCE_CERT_PASSWORD)
+  }
+  & signtool.exe sign /fd SHA256 /f $cert @pwdArg /tr http://timestamp.digicert.com /td SHA256 $path
+  if ($LASTEXITCODE -ne 0) { throw "signtool failed for $path" }
+  & signtool.exe verify /pa $path | Out-Null
+  return $true
+}
+
+# Sign app before packing into Setup so the installed binary is signed too.
+if ($env:PROXILIENCE_CERT -and (Test-Path $env:PROXILIENCE_CERT)) {
+  Write-Host "==> Signing payload Proxilience.exe"
+  [void](Invoke-ProxilienceSign $payloadExe)
+}
+else {
+  Write-Host "==> Signing skipped (set PROXILIENCE_CERT to enable)" -ForegroundColor DarkYellow
+}
+
 Write-Host "==> Pack payload.zip for installer"
 if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
 Compress-Archive -Path (Join-Path $payload "*") -DestinationPath $payloadZip -CompressionLevel Optimal
@@ -106,18 +138,33 @@ dotnet publish $setupProj -c Release -r win-x64 --self-contained true `
 $setupExe = Join-Path $out "Proxilience.Setup.exe"
 Copy-Item (Join-Path $stage "setup\Proxilience.Setup.exe") $setupExe -Force
 
+if ($env:PROXILIENCE_CERT -and (Test-Path $env:PROXILIENCE_CERT)) {
+  Write-Host "==> Signing Proxilience.Setup.exe"
+  [void](Invoke-ProxilienceSign $setupExe)
+}
+
 Write-Host "==> Smoke checks"
 if (-not (Test-Path $setupExe)) { throw "Setup exe missing" }
-$payloadExe = Join-Path $payload "Proxilience.exe"
-$payloadSb = Join-Path $engine "sing-box.exe"
-$payloadWt = Join-Path $engine "wintun.dll"
 if (-not (Test-Path $payloadExe)) { throw "payload Proxilience.exe missing" }
 if (-not (Test-Path $payloadSb)) { throw "payload sing-box.exe missing" }
 if (-not (Test-Path $payloadWt)) { throw "payload wintun.dll missing" }
-Write-Host "    smoke OK"
+$setupLen = (Get-Item $setupExe).Length
+$exeLen = (Get-Item $payloadExe).Length
+if ($setupLen -lt 1MB) { throw "Setup exe suspiciously small ($setupLen bytes)" }
+if ($exeLen -lt 1MB) { throw "Proxilience.exe suspiciously small ($exeLen bytes)" }
+$fs = [IO.File]::OpenRead($payloadExe)
+try {
+  $b0 = $fs.ReadByte(); $b1 = $fs.ReadByte()
+  if ($b0 -ne 0x4D -or $b1 -ne 0x5A) { throw "Proxilience.exe is not a PE binary" }
+}
+finally { $fs.Dispose() }
+$sbOut = & $payloadSb version 2>&1 | Out-String
+if ($sbOut -notmatch "(?i)sing-box|version") {
+  throw "sing-box version check failed: $sbOut"
+}
+Write-Host "    smoke OK (setup=$([math]::Round($setupLen/1MB,1))MB pe+engine)"
 
 # Portable only on demand — users get a single Setup.exe.
-$version = "1.6.2"
 if ($args -contains "-Portable") {
   $portable = Join-Path $out "portable"
   if (Test-Path $portable) { Remove-Item $portable -Recurse -Force }
@@ -136,27 +183,6 @@ if (Test-Path (Join-Path $out "Proxilience-$version-win-x64.zip")) {
 }
 $hashes -join "`n" | Set-Content -Encoding ascii (Join-Path $out "checksums.txt")
 Write-Host "    wrote release\checksums.txt"
-
-$cert = $env:PROXILIENCE_CERT
-if ($cert -and (Test-Path $cert)) {
-  Write-Host "==> Signing Setup (PROXILIENCE_CERT)"
-  $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
-  if (-not $signtool) {
-    Write-Host "    signtool.exe not found — skip signing" -ForegroundColor Yellow
-  }
-  else {
-    $pwdArg = @()
-    if ($env:PROXILIENCE_CERT_PASSWORD) {
-      $pwdArg = @("/p", $env:PROXILIENCE_CERT_PASSWORD)
-    }
-    & signtool.exe sign /fd SHA256 /f $cert @pwdArg /tr http://timestamp.digicert.com /td SHA256 $setupExe
-    & signtool.exe verify /pa /v $setupExe
-    Write-Host "    signature verified"
-  }
-}
-else {
-  Write-Host "==> Signing skipped (set PROXILIENCE_CERT to enable)" -ForegroundColor DarkYellow
-}
 
 $setupSize = [math]::Round((Get-Item $setupExe).Length / 1MB, 1)
 

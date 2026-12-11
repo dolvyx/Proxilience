@@ -10,13 +10,24 @@ Smart proxy / tunnel client for Windows. End users need **one file**: the instal
 
 Протоколы: HTTP, SOCKS5, WireGuard (`.conf`), Shadowsocks / VMess / VLESS / Trojan (URI), Clash `proxies`. Вставка из буфера и импорт файла — на вкладке Proxy.
 
+Автозапуск с Windows идёт через Task Scheduler (elevated, тихий старт в трей). Если SmartScreen ругается — это нормально без code signing; репутация растёт с числом скачиваний с GitHub.
+
+Проблемы / фидбек: [Issues](https://github.com/dolvyx/Proxilience/issues) — в приложении **Log → Export…** или **Report**.
+
 ## For users
 
 1. Download **Proxilience.Setup.exe** from Releases.
 2. Run the installer, pick a language, finish.
 3. Paste or import a proxy / WireGuard config, add rules (or enable all traffic), press **Start**.
 
-The app always runs as administrator (Windows consent prompt).
+The app always runs as administrator (Windows consent prompt). Autostart uses Task Scheduler (highest privileges, delayed quiet tray start).
+
+If Windows SmartScreen warns on first download, choose **More info → Run anyway** until an Authenticode certificate is used for releases.
+
+## Feedback
+
+- Bugs / hangs: [new issue](https://github.com/dolvyx/Proxilience/issues/new?template=bug_report.yml) — attach **Log → Export…**
+- In-app: **Log → Report** opens GitHub with a redacted diagnostics snippet on the clipboard
 
 ## Languages
 
@@ -27,46 +38,60 @@ Supported: English, Russian, Spanish, German, Polish, Italian, French, Chinese (
 ## Features
 
 - Protocols: HTTP, SOCKS5, WireGuard, Shadowsocks, VMess, VLESS, Trojan
-- Import: clipboard, `.conf` / YAML / URI, Clash `proxies`
+- Import: clipboard, paste-as-profile, `.conf` / YAML / URI, Clash `proxies`
 - Proxy profiles + tray profile switch
 - Rules by exe / folder / running process
 - Domain / IP bypass (+ hint from log)
-- Diagnostics, quiet / log level, report issue
-- Tray, Windows autostart, auto-reconnect
+- Status bar traffic hint, diagnostics export, quiet autostart, report issue
+- Tray, Windows autostart (Task Scheduler), auto-reconnect
 - Update check via GitHub Releases
+
+## Demo shot-list (30–60s)
+
+Record in this order (OBS / ShareX):
+
+1. Open Proxilience (OPS shell) → **Paste** WireGuard `.conf` or `ss://` / `vless://` URI  
+2. Optional: **Paste as profile** for a second endpoint → switch profiles  
+3. **Rules** → add Cursor (or your app), or enable **All traffic**  
+4. **Start** → status pill goes green; status bar shows “Tunnel up”  
+5. Show tray menu (profiles / stop)  
+6. Open a site or app that uses the tunnel  
+7. **Log → Export…** (optional outro: “report bugs on GitHub Issues”)
 
 ## Build
 
 ```powershell
 .\build.ps1
 .\build.ps1 -Portable   # also release\portable\ + zip + checksums.txt
+.\tools\update-packaging-hashes.ps1   # fill winget/scoop SHA256 from checksums.txt
 ```
 
 Output: `release\Proxilience.Setup.exe` (+ optional zip / `checksums.txt`).
 
 ### Code signing
 
-Optional. Buy an **Authenticode Code Signing** certificate (OV/EV) from DigiCert, Sectigo, SSL.com, or Certum. Export a `.pfx`, then:
+Optional but recommended for SmartScreen. Buy an **Authenticode Code Signing** certificate (OV preferred, EV for fastest reputation) from DigiCert, Sectigo, SSL.com, or Certum. Export a `.pfx`, then:
 
 ```powershell
 $env:PROXILIENCE_CERT = "C:\path\to\cert.pfx"
 $env:PROXILIENCE_CERT_PASSWORD = "…"
-.\build.ps1
+.\build.ps1 -Portable
 ```
+
+The build signs `Proxilience.exe` (payload) and `Proxilience.Setup.exe` when `signtool.exe` is on PATH (Windows SDK).
 
 Self-signed certificates do **not** clear SmartScreen. Without a cert, trust grows from download reputation on GitHub Releases.
 
 ### Packaging templates
 
-- `packaging/winget/` — winget manifest stubs (fill SHA256 from `checksums.txt`)
-- `packaging/scoop/proxilience.json` — Scoop portable zip stub
+After each release:
 
-### Demo shot-list (30–60s)
+```powershell
+.\tools\update-packaging-hashes.ps1
+```
 
-1. Open Proxilience → paste WireGuard `.conf` or proxy URI  
-2. Add Cursor (or your app) under Rules  
-3. Start → show tray / profile switch  
-4. Open a site / app that uses the tunnel  
+- `packaging/winget/` — submit to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs)
+- `packaging/scoop/proxilience.json` — Scoop portable zip manifest
 
 ## License
 
