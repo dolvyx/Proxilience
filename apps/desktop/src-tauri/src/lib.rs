@@ -1,0 +1,288 @@
+mod autostart;
+
+pub mod elevation;
+
+use std::sync::{Arc, Mutex};
+
+use proxilience_core::{import_text, AppConfig, ProxyProfile, ProxyRule, RuleKind};
+use proxilience_engine::{load_config, save_config, EngineStatus, ProxyEngine};
+use tauri::Manager;
+
+struct AppState {
+    engine: Arc<ProxyEngine>,
+    config: Mutex<AppConfig>,
+    log_ui: Mutex<Vec<String>>,
+}
+
+#[tauri::command]
+fn get_config(state: tauri::State<'_, AppState>) -> Result<AppConfig, String> {
+    Ok(state.config.lock().map_err(|e| e.to_string())?.clone())
+}
+
+#[tauri::command]
+fn save_app_config(cfg: AppConfig, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    *guard = cfg;
+    guard.ensure_defaults();
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn import_clipboard(text: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let result = import_text(&text).map_err(|e| e.to_string())?;
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    guard.proxy = result.settings;
+    guard.sync_active_from_proxy();
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(result.summary)
+}
+
+#[tauri::command]
+fn paste_as_profile(text: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let result = import_text(&text).map_err(|e| e.to_string())?;
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    let name = if result.summary.len() > 48 {
+        format!("{}…", &result.summary[..45])
+    } else {
+        result.summary.clone()
+    };
+    let profile = ProxyProfile::new(name.clone(), result.settings);
+    let id = profile.id.clone();
+    guard.profiles.push(profile);
+    guard.active_profile_id = Some(id);
+    guard.sync_proxy_from_active();
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(name)
+}
+
+#[tauri::command]
+async fn engine_start(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
+    state
+        .engine
+        .start(&cfg)
+        .await
+        .map_err(|e| e.to_string())?;
+    push_log(state, "Engine started".into());
+    Ok(())
+}
+
+#[tauri::command]
+async fn engine_stop(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    state.engine.stop().await.map_err(|e| e.to_string())?;
+    push_log(state, "Engine stopped".into());
+    Ok(())
+}
+
+#[tauri::command]
+async fn engine_status(state: tauri::State<'_, AppState>) -> Result<EngineStatus, String> {
+    Ok(state.engine.status().await)
+}
+
+#[tauri::command]
+async fn fetch_engine_logs(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
+    let engine = state.engine.recent_logs(120).await;
+    let mut ui = state.log_ui.lock().map_err(|e| e.to_string())?;
+    ui.extend(engine);
+    if ui.len() > 500 {
+        ui.drain(0..ui.len() - 400);
+    }
+    Ok(ui.clone())
+}
+
+#[tauri::command]
+fn export_diagnostics(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let cfg = state.config.lock().map_err(|e| e.to_string())?;
+    let logs = state.log_ui.lock().map_err(|e| e.to_string())?;
+    Ok(format!(
+        "Proxilience {}\nOS={}\nElevated={}\nConfig profiles={} rules={}\n--- ui log ---\n{}",
+        proxilience_core::APP_VERSION,
+        std::env::consts::OS,
+        elevation::is_elevated(),
+        cfg.profiles.len(),
+        cfg.rules.len(),
+        logs.join("\n")
+    ))
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    autostart::set_enabled(enabled).map_err(|e| e.to_string())?;
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    guard.start_with_os = enabled;
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn set_active_profile(id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    if !guard.profiles.iter().any(|p| p.id == id) {
+        return Err("profile not found".into());
+    }
+    guard.active_profile_id = Some(id);
+    guard.sync_proxy_from_active();
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn add_rule(
+    kind: String,
+    path: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<ProxyRule, String> {
+    let rule_kind = match kind.to_ascii_lowercase().as_str() {
+        "folder" => RuleKind::Folder,
+        _ => RuleKind::Executable,
+    };
+    let rule = ProxyRule::new(rule_kind, path);
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    guard.rules.push(rule.clone());
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(rule)
+}
+
+#[tauri::command]
+fn remove_rule(id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    guard.rules.retain(|r| r.id != id);
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn toggle_rule(id: String, enabled: bool, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    let rule = guard
+        .rules
+        .iter_mut()
+        .find(|r| r.id == id)
+        .ok_or_else(|| "rule not found".to_string())?;
+    rule.enabled = enabled;
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn traffic_hint(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let cfg = state.config.lock().map_err(|e| e.to_string())?;
+    if !elevation::is_elevated() {
+        return Ok("Need administrator / elevated start for TUN".into());
+    }
+    if cfg.proxy.host.is_empty() && cfg.proxy.wg_private_key.is_empty() {
+        return Ok("Paste or set proxy endpoint first".into());
+    }
+    let rules = cfg.rules.iter().filter(|r| r.enabled).count();
+    if !cfg.proxy_all_traffic && rules == 0 {
+        return Ok("Add rules or enable all traffic".into());
+    }
+    Ok("Ready — press Start".into())
+}
+
+fn push_log(state: tauri::State<'_, AppState>, line: String) {
+    if let Ok(mut ui) = state.log_ui.lock() {
+        ui.push(line);
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let quiet = args.iter().any(|a| a == "--quiet");
+    let autostart = args.iter().any(|a| a == "--autostart");
+
+    let mut cfg = load_config().unwrap_or_default();
+    cfg.ensure_defaults();
+    let _ = save_config(&cfg);
+
+    let start_on_launch = autostart && cfg.start_proxy_on_launch;
+
+    let state = AppState {
+        engine: Arc::new(ProxyEngine::new()),
+        config: Mutex::new(cfg),
+        log_ui: Mutex::new(vec!["Proxilience 2.0 ready".into()]),
+    };
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .manage(state)
+        .setup(move |app| {
+            if quiet {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.hide();
+                }
+            }
+
+            if let Some(icon) = app.default_window_icon().cloned() {
+                use tauri::menu::{Menu, MenuItem};
+                use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
+
+                let show_i = MenuItem::with_id(app, "show", "Show Proxilience", true, None::<&str>)?;
+                let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
+
+                let _tray = TrayIconBuilder::new()
+                    .icon(icon)
+                    .menu(&menu)
+                    .on_menu_event(|app, event| match event.id.as_ref() {
+                        "show" => {
+                            if let Some(win) = app.get_webview_window("main") {
+                                let _ = win.show();
+                                let _ = win.set_focus();
+                            }
+                        }
+                        "quit" => {
+                            app.exit(0);
+                        }
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            ..
+                        } = event
+                        {
+                            let app = tray.app_handle();
+                            if let Some(win) = app.get_webview_window("main") {
+                                let _ = win.show();
+                                let _ = win.set_focus();
+                            }
+                        }
+                    })
+                    .build(app)?;
+            }
+
+            if start_on_launch {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = handle.state::<AppState>();
+                    let cfg = state.config.lock().map(|g| g.clone());
+                    if let Ok(cfg) = cfg {
+                        let _ = state.engine.start(&cfg).await;
+                    }
+                });
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_config,
+            save_app_config,
+            import_clipboard,
+            paste_as_profile,
+            set_active_profile,
+            add_rule,
+            remove_rule,
+            toggle_rule,
+            engine_start,
+            engine_stop,
+            engine_status,
+            fetch_engine_logs,
+            export_diagnostics,
+            set_autostart,
+            traffic_hint,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error running Proxilience desktop");
+}

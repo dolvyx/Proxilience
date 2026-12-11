@@ -12,6 +12,9 @@ assets/logo.jpg
 /Proxilience.Setup.exe
 /Proxilience/
 /dist/
+/target/
+apps/desktop/node_modules/
+apps/desktop/dist/
 
 # Loc generator scratch / caches
 tools/__pycache__/

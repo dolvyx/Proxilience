@@ -58,10 +58,32 @@ Record in this order (OBS / ShareX):
 6. Open a site or app that uses the tunnel  
 7. **Log → Export…** (optional outro: “report bugs on GitHub Issues”)
 
-## Build
+## Proxilience 2.0 (Rust + Tauri)
+
+Legacy WPF 1.6 lives under `legacy/windows-wpf/`. The 2.0 stack:
+
+- `crates/proxilience-core` — config schema v2, import, migration from 1.6
+- `crates/proxilience-engine` — sing-box config builder and runtime
+- `apps/desktop` — SolidJS + Tauri shell (OPS UI)
+
+Dev (no UAC relaunch in debug):
 
 ```powershell
-.\build.ps1
+.\build.ps1 -Dev
+```
+
+Release build:
+
+```powershell
+.\build.ps1 -Release
+```
+
+Requires Rust, Node.js, and MSVC (see `tools/msvc-env.ps1` if `vcvars64` is unavailable).
+
+## Build (1.6 WPF)
+
+```powershell
+.\legacy\windows-wpf\build.ps1
 .\build.ps1 -Portable   # also release\portable\ + zip + checksums.txt
 .\tools\update-packaging-hashes.ps1   # fill winget/scoop SHA256 from checksums.txt
 ```

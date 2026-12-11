@@ -1,0 +1,23 @@
+[package]
+name = "proxilience-desktop"
+version.workspace = true
+edition.workspace = true
+description = "Proxilience 2.0 desktop (Tauri)"
+
+[lib]
+name = "proxilience_desktop_lib"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+proxilience-core = { workspace = true }
+proxilience-engine = { workspace = true }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-shell = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+dirs = { workspace = true }
