@@ -1,5 +1,6 @@
 import { createSignal, onMount, Show, For } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
+import { languages, setLang, t } from "./i18n";
 
 type ProxySettings = {
   protocol: string;
@@ -11,31 +12,36 @@ type AppConfig = {
   proxy: ProxySettings;
   proxyAllTraffic: boolean;
   startWithOs: boolean;
-  activeProfileId?: string | null;
   profiles: { id: string; name: string }[];
+  activeProfileId?: string | null;
   rules: { id: string; path: string; enabled: boolean; kind: string }[];
   bypassHosts: string[];
   uiLanguage: string;
 };
 
 export default function App() {
-  const [section, setSection] = createSignal<"proxy" | "rules" | "log" | "settings">("proxy");
+  const [section, setSection] = createSignal<"proxy" | "rules" | "bypass" | "log" | "settings">(
+    "proxy",
+  );
   const [config, setConfig] = createSignal<AppConfig | null>(null);
   const [running, setRunning] = createSignal(false);
   const [logs, setLogs] = createSignal<string[]>([]);
   const [hint, setHint] = createSignal("—");
   const [paste, setPaste] = createSignal("");
+  const [rulePath, setRulePath] = createSignal("");
+  const [bypassHost, setBypassHost] = createSignal("");
   const [statusMsg, setStatusMsg] = createSignal("");
-  const [newRulePath, setNewRulePath] = createSignal("");
-  const [newRuleKind, setNewRuleKind] = createSignal<"executable" | "folder">("executable");
+  const [, setTick] = createSignal(0);
 
   async function refresh() {
     const cfg = await invoke<AppConfig>("get_config");
     setConfig(cfg);
+    setLang(cfg.uiLanguage || "en");
     const st = await invoke<{ running: boolean }>("engine_status");
     setRunning(st.running);
     setHint(await invoke<string>("traffic_hint"));
     setLogs(await invoke<string[]>("fetch_engine_logs"));
+    setTick((n) => n + 1);
   }
 
   onMount(() => {
@@ -60,39 +66,50 @@ export default function App() {
     refresh();
   }
 
-  async function doPaste() {
+  async function doPaste(asProfile = false) {
     const text = paste().trim() || (await navigator.clipboard.readText());
-    const summary = await invoke<string>("import_clipboard", { text });
-    setStatusMsg(`Imported: ${summary}`);
+    const cmd = asProfile ? "paste_as_profile" : "import_clipboard";
+    const summary = await invoke<string>(cmd, { text });
+    setStatusMsg(asProfile ? `Profile: ${summary}` : `Imported: ${summary}`);
     refresh();
   }
 
-  async function doPasteProfile() {
-    const text = paste().trim() || (await navigator.clipboard.readText());
-    const name = await invoke<string>("paste_as_profile", { text });
-    setStatusMsg(`Profile: ${name}`);
-    refresh();
-  }
-
-  async function save() {
-    const cfg = config();
+  async function save(next?: AppConfig) {
+    const cfg = next ?? config();
     if (!cfg) return;
     await invoke("save_app_config", { cfg });
-    setStatusMsg("Saved");
+    setStatusMsg(t("app.saved"));
+    refresh();
   }
 
   async function selectProfile(id: string) {
-    await invoke("set_active_profile", { id });
-    refresh();
+    const cfg = config();
+    if (!cfg) return;
+    const next = { ...cfg, activeProfileId: id };
+    await save(next);
   }
 
   async function addRule() {
-    const path = newRulePath().trim();
-    if (!path) return;
-    await invoke("add_rule", { kind: newRuleKind(), path });
-    setNewRulePath("");
-    setStatusMsg("Rule added");
-    refresh();
+    const path = rulePath().trim();
+    if (!path || !config()) return;
+    const cfg = config()!;
+    const rule = {
+      id: crypto.randomUUID().replace(/-/g, ""),
+      kind: "executable",
+      path,
+      enabled: true,
+    };
+    await save({ ...cfg, rules: [...cfg.rules, rule] });
+    setRulePath("");
+  }
+
+  async function addBypass() {
+    const host = bypassHost().trim();
+    if (!host || !config()) return;
+    const cfg = config()!;
+    if (cfg.bypassHosts.includes(host)) return;
+    await save({ ...cfg, bypassHosts: [...cfg.bypassHosts, host] });
+    setBypassHost("");
   }
 
   async function exportDiag() {
@@ -102,7 +119,6 @@ export default function App() {
   }
 
   const cfg = () => config();
-  const activeProfile = () => cfg()?.activeProfileId ?? cfg()?.profiles[0]?.id;
 
   return (
     <div class="app">
@@ -117,32 +133,49 @@ export default function App() {
           </div>
         </div>
         <div class="actions">
-          <span class={"pill " + (running() ? "on" : "off")}>{running() ? "Running" : "Stopped"}</span>
+          <span class={"pill " + (running() ? "on" : "off")}>
+            {running() ? t("app.status.running") : t("app.status.stop")}
+          </span>
           <button class="btn primary" disabled={running()} onClick={start}>
-            Start
+            {t("app.start")}
           </button>
           <button class="btn danger" disabled={!running()} onClick={stop}>
-            Stop
+            {t("app.stop")}
           </button>
         </div>
       </header>
 
       <div class="body">
         <nav class="nav">
-          <div class="nav-section">CONFIG</div>
-          <button class={section() === "proxy" ? "nav active" : "nav"} onClick={() => setSection("proxy")}>
-            Proxy
+          <div class="nav-section">{t("app.nav.config")}</div>
+          <button
+            class={section() === "proxy" ? "nav active" : "nav"}
+            onClick={() => setSection("proxy")}
+          >
+            {t("app.tab.proxy")}
           </button>
-          <button class={section() === "rules" ? "nav active" : "nav"} onClick={() => setSection("rules")}>
-            Rules
+          <button
+            class={section() === "rules" ? "nav active" : "nav"}
+            onClick={() => setSection("rules")}
+          >
+            {t("app.tab.rules")}
           </button>
-          <div class="nav-section">RUNTIME</div>
+          <button
+            class={section() === "bypass" ? "nav active" : "nav"}
+            onClick={() => setSection("bypass")}
+          >
+            {t("app.tab.bypass")}
+          </button>
+          <div class="nav-section">{t("app.nav.runtime")}</div>
           <button class={section() === "log" ? "nav active" : "nav"} onClick={() => setSection("log")}>
-            Log
+            {t("app.tab.log")}
           </button>
-          <div class="nav-section">SYSTEM</div>
-          <button class={section() === "settings" ? "nav active" : "nav"} onClick={() => setSection("settings")}>
-            Settings
+          <div class="nav-section">{t("app.nav.system")}</div>
+          <button
+            class={section() === "settings" ? "nav active" : "nav"}
+            onClick={() => setSection("settings")}
+          >
+            {t("app.tab.settings")}
           </button>
         </nav>
 
@@ -153,30 +186,31 @@ export default function App() {
 
           <Show when={section() === "proxy" && cfg()}>
             <div class="card">
-              <h2>Profiles</h2>
-              <div class="row">
-                <For each={cfg()!.profiles}>
-                  {(p) => (
-                    <button
-                      class={activeProfile() === p.id ? "btn primary" : "btn ghost"}
-                      onClick={() => selectProfile(p.id)}
-                    >
-                      {p.name}
-                    </button>
-                  )}
-                </For>
-              </div>
               <h2>Endpoint</h2>
               <p class="mono">
                 {cfg()!.proxy.protocol} {cfg()!.proxy.host}:{cfg()!.proxy.port}
               </p>
+              <label class="field">
+                {t("app.profile")}
+                <select
+                  class="input"
+                  value={cfg()!.activeProfileId ?? ""}
+                  onChange={(e) => selectProfile(e.currentTarget.value)}
+                >
+                  <For each={cfg()!.profiles}>
+                    {(p) => <option value={p.id}>{p.name}</option>}
+                  </For>
+                </select>
+              </label>
               <label class="check">
                 <input
                   type="checkbox"
                   checked={cfg()!.proxyAllTraffic}
-                  onChange={(e) => setConfig({ ...cfg()!, proxyAllTraffic: e.currentTarget.checked })}
+                  onChange={(e) =>
+                    setConfig({ ...cfg()!, proxyAllTraffic: e.currentTarget.checked })
+                  }
                 />
-                All traffic through proxy
+                {t("app.allTraffic")}
               </label>
               <textarea
                 class="input"
@@ -185,14 +219,14 @@ export default function App() {
                 onInput={(e) => setPaste(e.currentTarget.value)}
               />
               <div class="row">
-                <button class="btn" onClick={doPaste}>
-                  Paste
+                <button class="btn" onClick={() => doPaste(false)}>
+                  {t("app.proxy.paste")}
                 </button>
-                <button class="btn ghost" onClick={doPasteProfile}>
-                  Paste as profile
+                <button class="btn ghost" onClick={() => doPaste(true)}>
+                  {t("app.proxy.pasteProfile")}
                 </button>
-                <button class="btn ghost" onClick={save}>
-                  Save
+                <button class="btn ghost" onClick={() => save()}>
+                  {t("app.saved")}
                 </button>
               </div>
             </div>
@@ -200,64 +234,56 @@ export default function App() {
 
           <Show when={section() === "rules" && cfg()}>
             <div class="card">
-              <h2>Rules</h2>
+              <h2>{t("app.tab.rules")}</h2>
               <ul class="list">
                 <For each={cfg()!.rules}>
                   {(r) => (
-                    <li class="row">
-                      <label class="check">
-                        <input
-                          type="checkbox"
-                          checked={r.enabled}
-                          onChange={async (e) => {
-                            await invoke("toggle_rule", { id: r.id, enabled: e.currentTarget.checked });
-                            refresh();
-                          }}
-                        />
-                        <span class="mono">{r.kind}</span> {r.path}
-                      </label>
-                      <button
-                        class="btn danger"
-                        onClick={async () => {
-                          await invoke("remove_rule", { id: r.id });
-                          refresh();
-                        }}
-                      >
-                        Remove
-                      </button>
+                    <li>
+                      <span class="mono">{r.kind}</span> {r.path}
                     </li>
                   )}
                 </For>
               </ul>
               <div class="row">
-                <select
-                  class="input"
-                  value={newRuleKind()}
-                  onChange={(e) => setNewRuleKind(e.currentTarget.value as "executable" | "folder")}
-                >
-                  <option value="executable">Executable</option>
-                  <option value="folder">Folder</option>
-                </select>
                 <input
-                  class="input"
-                  placeholder="chrome.exe or C:\Apps\Foo\"
-                  value={newRulePath()}
-                  onInput={(e) => setNewRulePath(e.currentTarget.value)}
+                  class="input grow"
+                  placeholder="chrome.exe or C:\\Apps\\Cursor"
+                  value={rulePath()}
+                  onInput={(e) => setRulePath(e.currentTarget.value)}
                 />
                 <button class="btn" onClick={addRule}>
-                  Add
+                  {t("rules.add")}
                 </button>
               </div>
-              <p class="muted">Process rules only — Cursor is not added automatically.</p>
+            </div>
+          </Show>
+
+          <Show when={section() === "bypass" && cfg()}>
+            <div class="card">
+              <h2>{t("app.tab.bypass")}</h2>
+              <ul class="list">
+                <For each={cfg()!.bypassHosts}>{(h) => <li class="mono">{h}</li>}</For>
+              </ul>
+              <div class="row">
+                <input
+                  class="input grow"
+                  placeholder="example.com or 10.0.0.0/8"
+                  value={bypassHost()}
+                  onInput={(e) => setBypassHost(e.currentTarget.value)}
+                />
+                <button class="btn" onClick={addBypass}>
+                  {t("bypass.add")}
+                </button>
+              </div>
             </div>
           </Show>
 
           <Show when={section() === "log"}>
             <div class="card log">
               <div class="row">
-                <h2>Log</h2>
+                <h2>{t("app.tab.log")}</h2>
                 <button class="btn ghost" onClick={exportDiag}>
-                  Export
+                  {t("app.log.export")}
                 </button>
               </div>
               <pre class="mono log-pre">
@@ -278,7 +304,21 @@ export default function App() {
                     refresh();
                   }}
                 />
-                Start with OS (Task Scheduler / LaunchAgent / autostart)
+                {t("settings.autostart")}
+              </label>
+              <label class="field">
+                Language
+                <select
+                  class="input"
+                  value={cfg()!.uiLanguage || "en"}
+                  onChange={async (e) => {
+                    const next = { ...cfg()!, uiLanguage: e.currentTarget.value };
+                    setLang(next.uiLanguage);
+                    await save(next);
+                  }}
+                >
+                  <For each={languages}>{(l) => <option value={l.code}>{l.name}</option>}</For>
+                </select>
               </label>
             </div>
           </Show>

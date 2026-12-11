@@ -1,25 +1,34 @@
+﻿#Requires -Version 5.1
+# Proxilience 2.0 — thin dispatcher. Legacy WPF lives under legacy/windows-wpf.
 param(
-    [switch]$Dev,
-    [switch]$Release
+  [switch]$Legacy,
+  [switch]$Core,
+  [switch]$Desktop
 )
-
 $ErrorActionPreference = "Stop"
-$root = $PSScriptRoot
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $Root
 
-. (Join-Path $root "tools\msvc-env.ps1")
-
-$desktop = Join-Path $root "apps\desktop"
-Push-Location $desktop
-try {
-    if (-not (Test-Path "node_modules")) {
-        npm ci
-    }
-    if ($Dev) {
-        npm run tauri -- dev -- --no-elevate
-    } else {
-        $profile = if ($Release) { "release" } else { "debug" }
-        npm run tauri -- build -- --profile $profile
-    }
-} finally {
-    Pop-Location
+if ($Legacy) {
+  & (Join-Path $Root "legacy\windows-wpf\build.ps1") @args
+  exit $LASTEXITCODE
 }
+
+. (Join-Path $Root "scripts\msvc-env.ps1")
+
+if ($Core -or (-not $Desktop)) {
+  Write-Host "==> cargo build/test core+engine" -ForegroundColor Cyan
+  cargo build -p proxilience-core -p proxilience-engine
+  cargo test -p proxilience-core -p proxilience-engine
+}
+
+if ($Desktop) {
+  Write-Host "==> desktop frontend + host" -ForegroundColor Cyan
+  Push-Location (Join-Path $Root "apps\desktop")
+  npm install
+  npm run build
+  Pop-Location
+  cargo build -p proxilience-desktop
+}
+
+Write-Host "Done. For legacy 1.6 installer: .\build.ps1 -Legacy" -ForegroundColor Green

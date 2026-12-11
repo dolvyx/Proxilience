@@ -74,7 +74,7 @@ body {
   display: flex;
   flex: 1;
 }
-.nav {
+nav.nav {
   width: 168px;
   background: var(--surface);
   border-right: 1px solid var(--line);
@@ -89,7 +89,7 @@ body {
   color: var(--muted);
   margin: 8px 8px 4px;
 }
-.nav {
+button.nav {
   text-align: left;
   background: transparent;
   border: none;
@@ -99,9 +99,24 @@ body {
   cursor: pointer;
   font-size: 13px;
 }
-.nav.active {
+button.nav.active {
   background: #1a2030;
   border-left: 2px solid var(--accent);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.field .input,
+.input.grow {
+  min-height: 36px;
+  margin-top: 0;
+}
+.grow {
+  flex: 1;
 }
 .content {
   flex: 1;

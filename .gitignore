@@ -4,7 +4,10 @@ obj/
 release/
 .vs/
 *.user
-src/Proxilience.Setup/Resources/payload.zip
+*.suo
+
+# Legacy setup payload
+legacy/windows-wpf/src/Proxilience.Setup/Resources/payload.zip
 assets/logo.jpg
 
 # Never keep build outputs in repo root
@@ -12,12 +15,40 @@ assets/logo.jpg
 /Proxilience.Setup.exe
 /Proxilience/
 /dist/
+
+# Rust / Tauri
 /target/
-apps/desktop/node_modules/
+**/*.rs.bk
+Cargo.lock.bak
+apps/desktop/src-tauri/gen/
+
+# Node / frontend
+node_modules/
 apps/desktop/dist/
+apps/desktop/.vite/
+*.local
+
+# Flutter
+apps/mobile/.dart_tool/
+apps/mobile/.packages
+apps/mobile/.flutter-plugins
+apps/mobile/.flutter-plugins-dependencies
+apps/mobile/build/
+apps/mobile/.pub-cache/
+apps/mobile/ios/Pods/
+apps/mobile/ios/.symlinks/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
 
 # Loc generator scratch / caches
 tools/__pycache__/
 tools/_deepl_cache.json
 tools/patch_*.py
 tools/i18n/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

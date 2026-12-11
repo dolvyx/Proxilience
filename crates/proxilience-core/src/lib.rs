@@ -7,6 +7,7 @@ pub mod protocol;
 
 pub use config::{AppConfig, BypassEntry, ProxyProfile, ProxyRule, ProxySettings, RuleKind};
 pub use import::{import_text, ImportError, ImportResult};
+pub use migrate::load_or_migrate;
 pub use protocol::ProxyProtocol;
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

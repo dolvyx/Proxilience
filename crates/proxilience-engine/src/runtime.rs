@@ -116,7 +116,8 @@ impl ProxyEngine {
         std::fs::create_dir_all(&dir)?;
         let client = reqwest::Client::builder()
             .user_agent("Proxilience/2.0")
-            .build()?;
+            .build()
+            .map_err(|e| EngineError::Message(e.to_string()))?;
         let release: serde_json::Value = client
             .get("https://api.github.com/repos/SagerNet/sing-box/releases/latest")
             .send()
@@ -245,8 +246,9 @@ impl ProxyEngine {
                 while let Ok(Some(line)) = lines.next_line().await {
                     let mut g = logs.write().await;
                     g.push(line);
-                    if g.len() > 500 {
-                        g.drain(0..g.len() - 400);
+                    let len = g.len();
+                    if len > 500 {
+                        g.drain(0..len - 400);
                     }
                 }
             });
@@ -258,8 +260,9 @@ impl ProxyEngine {
                 while let Ok(Some(line)) = lines.next_line().await {
                     let mut g = logs.write().await;
                     g.push(line);
-                    if g.len() > 500 {
-                        g.drain(0..g.len() - 400);
+                    let len = g.len();
+                    if len > 500 {
+                        g.drain(0..len - 400);
                     }
                 }
             });

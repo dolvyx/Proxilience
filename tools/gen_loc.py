@@ -2,7 +2,7 @@
 """Generate src/Shared/Loc.cs with full catalogs for all languages."""
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[1] / "src" / "Shared" / "Loc.cs"
+OUT = Path(__file__).resolve().parents[1] / "legacy" / "windows-wpf" / "src" / "Shared" / "Loc.cs"
 
 # English baseline — every UI/service string
 EN = {

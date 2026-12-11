@@ -1,4 +1,4 @@
-/// Windows elevation helpers — relaunch Proxilience only, never Cursor/IDE.
+// Windows elevation helpers — relaunch Proxilience only, never Cursor/IDE.
 
 #[cfg(windows)]
 #[link(name = "shell32")]

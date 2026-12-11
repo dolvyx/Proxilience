@@ -85,8 +85,9 @@ async fn fetch_engine_logs(state: tauri::State<'_, AppState>) -> Result<Vec<Stri
     let engine = state.engine.recent_logs(120).await;
     let mut ui = state.log_ui.lock().map_err(|e| e.to_string())?;
     ui.extend(engine);
-    if ui.len() > 500 {
-        ui.drain(0..ui.len() - 400);
+    let len = ui.len();
+    if len > 500 {
+        ui.drain(0..len - 400);
     }
     Ok(ui.clone())
 }
@@ -258,10 +259,14 @@ pub fn run() {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let state = handle.state::<AppState>();
-                    let cfg = state.config.lock().map(|g| g.clone());
-                    if let Ok(cfg) = cfg {
-                        let _ = state.engine.start(&cfg).await;
-                    }
+                    let cfg = {
+                        let guard = match state.config.lock() {
+                            Ok(g) => g,
+                            Err(_) => return,
+                        };
+                        guard.clone()
+                    };
+                    let _ = state.engine.start(&cfg).await;
                 });
             }
             Ok(())
