@@ -54,10 +54,11 @@ object LibboxConfig {
         .put(
           "servers",
           JSONArray()
-            .put(JSONObject().put("type", "udp").put("tag", "remote").put("server", "8.8.8.8").put("detour", "proxy"))
+            .put(JSONObject().put("type", "tcp").put("tag", "remote").put("server", "8.8.8.8").put("detour", "proxy"))
             .put(JSONObject().put("type", "local").put("tag", "local")),
         )
-        .put("strategy", "prefer_ipv4"),
+        .put("strategy", "prefer_ipv4")
+        .put("final", "remote"),
     )
     root.put(
       "inbounds",
@@ -68,7 +69,7 @@ object LibboxConfig {
           .put("address", JSONArray().put("172.19.0.1/30").put("fdfe:dcba:9876::1/126"))
           .put("mtu", 9000)
           .put("auto_route", true)
-          .put("strict_route", true)
+          .put("strict_route", false)
           .put("stack", "gvisor"),
       ),
     )

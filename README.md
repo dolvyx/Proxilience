@@ -4,12 +4,12 @@ Cross-platform smart proxy / tunnel client.
 
 | Surface | Stack | Version |
 |---------|-------|---------|
-| Desktop (Win / macOS / Linux) | Tauri 2 + SolidJS + Rust | **2.0.0** |
-| Mobile (Android / iOS) | Flutter | **2.0.0+3** |
-| Shared config | `packages/schema` v2 + `crates/proxilience-*` | **2.0.0** |
+| Desktop (Win / macOS / Linux) | Tauri 2 + SolidJS + Rust | **4.1.0** |
+| Mobile (Android / iOS) | Flutter | **4.1.0+4** |
+| Shared config | `packages/schema` v2 + `crates/proxilience-*` | **4.1.0** |
 | Legacy Windows | WPF in `legacy/windows-wpf/` | **1.6.x** (archive until cutover) |
 
-**[Download releases](https://github.com/dolvyx/Proxilience/releases)** — 2.0 pre-releases / Latest once tagged `v2.0.0`.
+**[Download releases](https://github.com/dolvyx/Proxilience/releases)** — Latest once tagged `v4.1.0`.
 
 ## Layout
 

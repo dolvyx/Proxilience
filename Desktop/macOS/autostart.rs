@@ -1,5 +1,9 @@
 /// macOS login autostart via a LaunchAgent plist.
 
+pub fn set_enabled_with(enabled: bool, _elevated: bool) -> Result<(), String> {
+    set_enabled(enabled)
+}
+
 pub fn set_enabled(enabled: bool) -> Result<(), String> {
     use std::fs;
     use std::io::Write;

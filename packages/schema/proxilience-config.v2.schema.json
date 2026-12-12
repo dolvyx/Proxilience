@@ -37,6 +37,8 @@
     "bypassHosts": { "type": "array", "items": { "type": "string" } },
     "proxyAllTraffic": { "type": "boolean" },
     "startWithOs": { "type": "boolean" },
+    "startElevated": { "type": "boolean" },
+    "uiTheme": { "enum": ["system", "light", "dark"] },
     "startProxyOnLaunch": { "type": "boolean" },
     "minimizeToTray": { "type": "boolean" },
     "closeToTray": { "type": "boolean" },

@@ -23,17 +23,28 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         json!({ "action": "sniff" }),
         json!({ "protocol": "dns", "action": "hijack-dns" }),
         json!({ "ip_is_private": true, "outbound": "direct" }),
-        json!({
-            "process_name": [
-                "Proxilience.exe",
-                "proxilience-desktop.exe",
-                "proxilience",
-                "sing-box",
-                "sing-box.exe"
-            ],
-            "outbound": "direct"
-        }),
     ];
+    // Keep the proxy server itself on the physical path so the outbound
+    // connection is not captured back into the TUN.
+    let proxy_host = config.proxy.host.trim();
+    if !proxy_host.is_empty() {
+        if proxy_host.parse::<std::net::IpAddr>().is_ok() {
+            let prefix = if proxy_host.contains(':') { 128 } else { 32 };
+            route_rules.push(json!({ "ip_cidr": [format!("{proxy_host}/{prefix}")], "outbound": "direct" }));
+        } else {
+            route_rules.push(json!({ "domain": [proxy_host], "outbound": "direct" }));
+        }
+    }
+    route_rules.push(json!({
+        "process_name": [
+            "Proxilience.exe",
+            "proxilience-desktop.exe",
+            "proxilience",
+            "sing-box",
+            "sing-box.exe"
+        ],
+        "outbound": "direct"
+    }));
 
     for host in &config.bypass_hosts {
         let h = host.trim();
@@ -74,7 +85,7 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
             route_rules.push(json!({ "process_name": process_names, "outbound": "proxy" }));
         }
         if !process_paths.is_empty() {
-            route_rules.push(json!({ "process_path": process_paths, "outbound": "proxy" }));
+            route_rules.push(json!({ "process_path": expand_process_paths(&process_paths), "outbound": "proxy" }));
         }
         route_rules.push(json!({ "outbound": "direct" }));
     } else {
@@ -87,15 +98,11 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         config.log_level.as_str()
     };
 
+    let dns = dns_config(global, &enabled_rules);
+
     let mut doc = json!({
         "log": { "level": log_level, "timestamp": true },
-        "dns": {
-            "servers": [
-                { "type": "udp", "tag": "remote", "server": "8.8.8.8", "detour": "proxy" },
-                { "type": "local", "tag": "local" }
-            ],
-            "strategy": "prefer_ipv4"
-        },
+        "dns": dns,
         "inbounds": [
             {
                 "type": "tun",
@@ -103,7 +110,9 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
                 "interface_name": "proxilience",
                 "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
                 "auto_route": true,
-                "strict_route": true,
+                // strict_route blackholes traffic when another VPN already owns
+                // the default route, which leaves the machine with a half-working network.
+                "strict_route": false,
                 "stack": "mixed"
             }
         ],
@@ -119,6 +128,68 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         doc["endpoints"] = json!([endpoint]);
     }
     Ok(doc)
+}
+
+fn expand_process_paths(paths: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for path in paths {
+        if !out.iter().any(|existing| existing == path) {
+            out.push(path.clone());
+        }
+        let slashed = path.replace('\\', "/");
+        if slashed != *path && !out.iter().any(|existing| existing == &slashed) {
+            out.push(slashed);
+        }
+        let back = path.replace('/', "\\");
+        if back != *path && !out.iter().any(|existing| existing == &back) {
+            out.push(back);
+        }
+    }
+    out
+}
+
+fn dns_config(global: bool, rules: &[&proxilience_core::ProxyRule]) -> Value {
+    let mut dns = json!({
+        "servers": [
+            // TCP survives SOCKS proxies that do not implement UDP associate.
+            { "type": "tcp", "tag": "remote", "server": "8.8.8.8", "detour": "proxy" },
+            { "type": "local", "tag": "local" }
+        ],
+        "strategy": "prefer_ipv4",
+        "final": if global { "remote" } else { "local" }
+    });
+    if global {
+        return dns;
+    }
+    let mut dns_rules = Vec::new();
+    let mut process_names = Vec::new();
+    let mut process_paths = Vec::new();
+    for rule in rules {
+        match rule.kind {
+            RuleKind::Executable => {
+                let p = rule.path.replace('\\', "/");
+                if p.contains('/') {
+                    process_paths.push(rule.path.clone());
+                } else {
+                    process_names.push(rule.path.clone());
+                }
+            }
+            RuleKind::Folder => {
+                dns_rules.push(json!({
+                    "process_path_regex": [folder_process_regex(&rule.path)],
+                    "server": "remote"
+                }));
+            }
+        }
+    }
+    if !process_names.is_empty() {
+        dns_rules.push(json!({ "process_name": process_names, "server": "remote" }));
+    }
+    if !process_paths.is_empty() {
+        dns_rules.push(json!({ "process_path": expand_process_paths(&process_paths), "server": "remote" }));
+    }
+    dns["rules"] = Value::Array(dns_rules);
+    dns
 }
 
 fn outbounds_for(proxy: Option<Value>) -> Value {
@@ -301,7 +372,9 @@ mod tests {
         let doc = build_singbox_config(&cfg).unwrap();
         assert_eq!(doc["inbounds"][0]["type"], "tun");
         assert_eq!(doc["route"]["final"], "proxy");
-        assert_eq!(doc["dns"]["servers"][0]["type"], "udp");
+        assert_eq!(doc["dns"]["servers"][0]["type"], "tcp");
+        assert_eq!(doc["dns"]["final"], "remote");
+        assert_eq!(doc["inbounds"][0]["strict_route"], false);
         assert_eq!(doc["dns"]["servers"][1]["type"], "local");
         assert!(doc["inbounds"][0].get("sniff").is_none());
         assert_eq!(doc["route"]["default_domain_resolver"], "local");

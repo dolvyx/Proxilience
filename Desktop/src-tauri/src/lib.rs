@@ -4,7 +4,7 @@ pub mod elevation;
 
 use std::sync::{Arc, Mutex};
 
-use proxilience_core::{import_text, AppConfig, ProxyProfile, ProxyRule, RuleKind};
+use proxilience_core::{import_text, AppConfig, ProxyProfile, ProxyRule, ProxySettings, RuleKind};
 use proxilience_engine::{backup_corrupt_config, config_path, load_config, save_config, EngineStatus, ProxyEngine};
 use tauri::Manager;
 
@@ -105,11 +105,127 @@ fn export_diagnostics(state: tauri::State<'_, AppState>) -> Result<String, Strin
 
 #[tauri::command]
 fn set_autostart(enabled: bool, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    autostart::set_enabled(enabled).map_err(|e| e.to_string())?;
+    let elevated = state.config.lock().map_err(|e| e.to_string())?.start_elevated;
+    autostart::set_enabled_with(enabled, elevated).map_err(|e| e.to_string())?;
     let mut guard = state.config.lock().map_err(|e| e.to_string())?;
     guard.start_with_os = enabled;
     save_config(&guard).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+fn set_start_elevated(enabled: bool, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    guard.start_elevated = enabled;
+    let start_with_os = guard.start_with_os;
+    save_config(&guard).map_err(|e| e.to_string())?;
+    drop(guard);
+    if start_with_os {
+        autostart::set_enabled_with(true, enabled).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn save_proxy(proxy: ProxySettings, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    guard.proxy = proxy;
+    guard.sync_active_from_proxy();
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn pick_executable() -> Option<String> {
+    let mut dialog = rfd::FileDialog::new().set_title("Choose an executable");
+    #[cfg(windows)]
+    {
+        dialog = dialog.add_filter("Programs", &["exe", "bat", "cmd", "com"]);
+    }
+    dialog
+        .pick_file()
+        .map(|path| path.display().to_string())
+}
+
+#[tauri::command]
+fn pick_folder() -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("Choose a folder")
+        .pick_folder()
+        .map(|path| path.display().to_string())
+}
+
+/// OS appearance: `light` or `dark`.
+#[tauri::command]
+fn system_theme() -> String {
+    if os_prefers_light() {
+        "light".into()
+    } else {
+        "dark".into()
+    }
+}
+
+fn os_prefers_light() -> bool {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "/v",
+                "AppsUseLightTheme",
+            ])
+            .output();
+        if let Ok(output) = output {
+            let text = String::from_utf8_lossy(&output.stdout);
+            if text.contains("0x1") {
+                return true;
+            }
+            if text.contains("0x0") {
+                return false;
+            }
+        }
+        return false;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("defaults")
+            .args(["read", "-g", "AppleInterfaceStyle"])
+            .output();
+        if let Ok(output) = output {
+            let text = String::from_utf8_lossy(&output.stdout);
+            return !text.to_ascii_lowercase().contains("dark");
+        }
+        return true;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let output = std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+            .output();
+        if let Ok(output) = output {
+            let text = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+            if text.contains("prefer-light") {
+                return true;
+            }
+            if text.contains("prefer-dark") {
+                return false;
+            }
+        }
+        return false;
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        false
+    }
+}
+
+/// Whether the next launch should request administrator rights. Missing config means yes.
+pub fn wants_elevation() -> bool {
+    match load_config() {
+        Ok(cfg) => cfg.start_elevated,
+        Err(_) => true,
+    }
 }
 
 #[tauri::command]
@@ -213,6 +329,9 @@ pub fn run() {
     if load_error.is_none() {
         let _ = save_config(&cfg);
     }
+    if load_error.is_none() && cfg.start_with_os {
+        let _ = autostart::set_enabled_with(true, cfg.start_elevated);
+    }
 
     let start_on_launch = autostart && cfg.start_proxy_on_launch;
 
@@ -220,7 +339,7 @@ pub fn run() {
         engine: Arc::new(ProxyEngine::new()),
         config: Mutex::new(cfg),
         log_ui: Mutex::new({
-            let mut lines = vec!["Proxilience 2.0 ready".into()];
+            let mut lines = vec![format!("Proxilience {} ready", proxilience_core::APP_VERSION)];
             if let Some(err) = load_error {
                 lines.push(format!(
                     "Config was not loaded and the file was left in place: {err}"
@@ -310,6 +429,11 @@ pub fn run() {
             fetch_engine_logs,
             export_diagnostics,
             set_autostart,
+            set_start_elevated,
+            save_proxy,
+            pick_executable,
+            pick_folder,
+            system_theme,
             traffic_hint,
         ])
         .run(tauri::generate_context!())

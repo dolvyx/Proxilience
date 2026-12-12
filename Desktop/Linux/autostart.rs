@@ -1,5 +1,9 @@
 /// Linux login autostart via an XDG `.desktop` entry.
 
+pub fn set_enabled_with(enabled: bool, _elevated: bool) -> Result<(), String> {
+    set_enabled(enabled)
+}
+
 pub fn set_enabled(enabled: bool) -> Result<(), String> {
     use std::fs;
     use std::io::Write;
