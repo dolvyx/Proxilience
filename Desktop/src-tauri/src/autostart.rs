@@ -13,9 +13,13 @@ mod platform;
 mod platform;
 
 pub fn set_enabled(enabled: bool) -> Result<(), String> {
+    set_enabled_with(enabled, true)
+}
+
+pub fn set_enabled_with(enabled: bool, elevated: bool) -> Result<(), String> {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     {
-        return platform::set_enabled(enabled);
+        return platform::set_enabled_with(enabled, elevated);
     }
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {

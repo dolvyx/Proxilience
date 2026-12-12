@@ -65,7 +65,8 @@ fn generated_http_config_matches_singbox_114_schema() {
     cfg.proxy.port = 8080;
     cfg.proxy_all_traffic = true;
     let doc = build_singbox_config(&cfg).unwrap();
-    assert_eq!(doc["dns"]["servers"][0]["type"], "udp");
+    assert_eq!(doc["dns"]["servers"][0]["type"], "tcp");
+    assert_eq!(doc["dns"]["final"], "remote");
     assert_eq!(doc["dns"]["servers"][0]["server"], "8.8.8.8");
     assert!(doc["dns"]["servers"][0].get("address").is_none());
     assert_eq!(doc["dns"]["servers"][1]["type"], "local");
@@ -120,5 +121,6 @@ fn generated_folder_rule_config_matches_singbox_114_schema() {
         .unwrap()
         .to_string();
     assert!(pattern.contains(r"[\\/]"));
+    assert_eq!(doc["dns"]["final"], "local");
     check_config(&doc);
 }

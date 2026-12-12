@@ -9,7 +9,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
     settings.ipv4Settings = NEIPv4Settings(addresses: ["10.0.0.2"], subnetMasks: ["255.255.255.255"])
     settings.ipv4Settings?.includedRoutes = [NEIPv4Route.default()]
-    settings.dnsSettings = NEDNSSettings(servers: ["1.1.1.1"])
+    // Match the desktop resolver choice. The packet loop is still a stub until signing exists.
+    settings.dnsSettings = NEDNSSettings(servers: ["8.8.8.8"])
+    settings.mtu = 9000
     setTunnelNetworkSettings(settings) { error in
       // Stub: no packet loop yet. Wire libbox here once signing is available.
       completionHandler(error)

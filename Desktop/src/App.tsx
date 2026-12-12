@@ -6,18 +6,78 @@ type ProxySettings = {
   protocol: string;
   host: string;
   port: number;
+  username: string;
+  password: string;
+  tlsToProxy: boolean;
+  httpPort: number;
+  socksPort: number;
+  wgPrivateKey: string;
+  wgPublicKey: string;
+  wgPresharedKey: string;
+  wgLocalAddress: string;
+  wgDns: string;
+  wgAllowedIps: string;
+  wgKeepalive: number;
+  ssMethod: string;
+  uuid: string;
+  alterId: number;
+  security: string;
+  flow: string;
+  network: string;
+  sni: string;
+  tlsEnabled: boolean;
 };
 
 type AppConfig = {
   proxy: ProxySettings;
   proxyAllTraffic: boolean;
   startWithOs: boolean;
+  startElevated: boolean;
+  uiTheme: string;
   profiles: { id: string; name: string }[];
   activeProfileId?: string | null;
   rules: { id: string; path: string; enabled: boolean; kind: string }[];
   bypassHosts: string[];
   uiLanguage: string;
 };
+
+const protocols = [
+  { id: "http", label: "HTTP" },
+  { id: "socks5", label: "SOCKS5" },
+  { id: "shadowsocks", label: "Shadowsocks" },
+  { id: "vmess", label: "VMess" },
+  { id: "vless", label: "VLESS" },
+  { id: "trojan", label: "Trojan" },
+  { id: "wireGuard", label: "WireGuard" },
+];
+
+function blankProxy(protocol: string, current?: ProxySettings): ProxySettings {
+  return {
+    protocol,
+    host: current?.host ?? "",
+    port: current?.port ?? (protocol === "socks5" ? 1080 : protocol === "http" ? 8080 : 443),
+    username: current?.username ?? "",
+    password: current?.password ?? "",
+    tlsToProxy: current?.tlsToProxy ?? false,
+    httpPort: current?.httpPort ?? 63728,
+    socksPort: current?.socksPort ?? 63729,
+    wgPrivateKey: current?.wgPrivateKey ?? "",
+    wgPublicKey: current?.wgPublicKey ?? "",
+    wgPresharedKey: current?.wgPresharedKey ?? "",
+    wgLocalAddress: current?.wgLocalAddress ?? "",
+    wgDns: current?.wgDns ?? "",
+    wgAllowedIps: current?.wgAllowedIps ?? "0.0.0.0/0, ::/0",
+    wgKeepalive: current?.wgKeepalive ?? 25,
+    ssMethod: current?.ssMethod ?? "aes-256-gcm",
+    uuid: current?.uuid ?? "",
+    alterId: current?.alterId ?? 0,
+    security: current?.security ?? "auto",
+    flow: current?.flow ?? "",
+    network: current?.network ?? "tcp",
+    sni: current?.sni ?? "",
+    tlsEnabled: current?.tlsEnabled ?? true,
+  };
+}
 
 export default function App() {
   const [section, setSection] = createSignal<"proxy" | "rules" | "bypass" | "log" | "settings">(
@@ -31,12 +91,24 @@ export default function App() {
   const [rulePath, setRulePath] = createSignal("");
   const [bypassHost, setBypassHost] = createSignal("");
   const [statusMsg, setStatusMsg] = createSignal("");
+  const [chosenType, setChosenType] = createSignal<string | null>(null);
+  const [draft, setDraft] = createSignal<ProxySettings | null>(null);
+  const [systemTheme, setSystemTheme] = createSignal("dark");
   const [, setTick] = createSignal(0);
+
+  function applyTheme(cfg: AppConfig | null, system: string) {
+    const mode = cfg?.uiTheme || "system";
+    const resolved = mode === "system" ? system : mode;
+    document.documentElement.dataset.theme = resolved === "light" ? "light" : "dark";
+  }
 
   async function refresh() {
     const cfg = await invoke<AppConfig>("get_config");
     setConfig(cfg);
     setLang(cfg.uiLanguage || "en");
+    const system = await invoke<string>("system_theme");
+    setSystemTheme(system);
+    applyTheme(cfg, system);
     const st = await invoke<{ running: boolean }>("engine_status");
     setRunning(st.running);
     setHint(await invoke<string>("traffic_hint"));
@@ -88,18 +160,48 @@ export default function App() {
     refresh();
   }
 
+  function openEditor(protocol: string) {
+    const current = config()?.proxy;
+    const same = current?.protocol === protocol;
+    setChosenType(protocol);
+    setDraft(blankProxy(protocol, same ? current : undefined));
+  }
+
+  function patchDraft(partial: Partial<ProxySettings>) {
+    const current = draft();
+    if (!current) return;
+    setDraft({ ...current, ...partial });
+  }
+
+  async function saveDraft() {
+    const proxy = draft();
+    if (!proxy) return;
+    await invoke("save_proxy", { proxy });
+    setDraft(null);
+    setChosenType(null);
+    setStatusMsg(t("app.saved"));
+    refresh();
+  }
+
+  async function addPicked(kind: "executable" | "folder") {
+    const path = await invoke<string | null>(kind === "folder" ? "pick_folder" : "pick_executable");
+    if (!path) return;
+    await invoke("add_rule", { kind, path });
+    setStatusMsg(t("app.saved"));
+    refresh();
+  }
+
   async function addRule() {
     const path = rulePath().trim();
-    if (!path || !config()) return;
-    const cfg = config()!;
-    const rule = {
-      id: crypto.randomUUID().replace(/-/g, ""),
-      kind: "executable",
-      path,
-      enabled: true,
-    };
-    await save({ ...cfg, rules: [...cfg.rules, rule] });
+    if (!path) return;
+    const kind = path.includes("\\") || path.includes("/")
+      ? path.toLowerCase().endsWith(".exe")
+        ? "executable"
+        : "folder"
+      : "executable";
+    await invoke("add_rule", { kind, path });
     setRulePath("");
+    refresh();
   }
 
   async function addBypass() {
@@ -118,17 +220,24 @@ export default function App() {
   }
 
   const cfg = () => config();
+  const themeLabel = () => {
+    const mode = cfg()?.uiTheme || "system";
+    const resolved = mode === "system" ? systemTheme() : mode;
+    return `${mode} · ${systemTheme()} · ${resolved}`;
+  };
 
   return (
     <div class="app">
       <header class="top">
         <div class="brand">
-          <span class="accent-bar" />
+          <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="30" rx="8" fill="currentColor" opacity="0.12" />
+            <path d="M8 22V10h7.2c3.4 0 5.4 1.8 5.4 4.6 0 2.9-2 4.6-5.5 4.6H12v2.8H8Zm4-6.1h2.8c1.3 0 2-.6 2-1.6s-.7-1.6-2-1.6H12v3.2Z" fill="currentColor" />
+            <path d="M19 20.5 24.5 16 19 11.5" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
           <div>
-            <div class="title">
-              Proxilience <span class="ops">· OPS</span>
-            </div>
-            <div class="sub">2.0.0 — {hint()}</div>
+            <div class="title">Proxilience</div>
+            <div class="sub">4.1.0 — {hint()}</div>
           </div>
         </div>
         <div class="actions">
@@ -185,10 +294,28 @@ export default function App() {
 
           <Show when={section() === "proxy" && cfg()}>
             <div class="card">
-              <h2>Endpoint</h2>
+              <h2>{t("app.tab.proxy")}</h2>
               <p class="mono">
-                {cfg()!.proxy.protocol} {cfg()!.proxy.host}:{cfg()!.proxy.port}
+                {cfg()!.proxy.protocol} {cfg()!.proxy.host || "—"}:{cfg()!.proxy.port}
+                {cfg()!.proxy.username ? ` · ${cfg()!.proxy.username}` : ""}
               </p>
+              <p class="muted">{t("proxy.pickType")}</p>
+              <div class="type-grid">
+                <For each={protocols}>
+                  {(item) => (
+                    <button
+                      class={
+                        (chosenType() ?? cfg()!.proxy.protocol) === item.id
+                          ? "type selected"
+                          : "type"
+                      }
+                      onClick={() => openEditor(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  )}
+                </For>
+              </div>
               <label class="field">
                 {t("app.profile")}
                 <select
@@ -212,7 +339,7 @@ export default function App() {
                 {t("app.allTraffic")}
               </label>
               <textarea
-                class="input"
+                class="input area"
                 placeholder="Paste proxy / WireGuard / URI…"
                 value={paste()}
                 onInput={(e) => setPaste(e.currentTarget.value)}
@@ -234,11 +361,41 @@ export default function App() {
           <Show when={section() === "rules" && cfg()}>
             <div class="card">
               <h2>{t("app.tab.rules")}</h2>
+              <div class="row">
+                <button class="btn primary" onClick={() => addPicked("executable")}>
+                  {t("rules.pickExe")}
+                </button>
+                <button class="btn" onClick={() => addPicked("folder")}>
+                  {t("rules.pickFolder")}
+                </button>
+              </div>
               <ul class="list">
                 <For each={cfg()!.rules}>
                   {(r) => (
-                    <li>
-                      <span class="mono">{r.kind}</span> {r.path}
+                    <li class="rule">
+                      <label class="check">
+                        <input
+                          type="checkbox"
+                          checked={r.enabled}
+                          onChange={async (e) => {
+                            await invoke("toggle_rule", {
+                              id: r.id,
+                              enabled: e.currentTarget.checked,
+                            });
+                            refresh();
+                          }}
+                        />
+                        <span class="mono">{r.kind}</span> {r.path}
+                      </label>
+                      <button
+                        class="btn ghost"
+                        onClick={async () => {
+                          await invoke("remove_rule", { id: r.id });
+                          refresh();
+                        }}
+                      >
+                        {t("rules.remove")}
+                      </button>
                     </li>
                   )}
                 </For>
@@ -246,7 +403,7 @@ export default function App() {
               <div class="row">
                 <input
                   class="input grow"
-                  placeholder="chrome.exe or C:\\Apps\\Cursor"
+                  placeholder="chrome.exe or a folder path"
                   value={rulePath()}
                   onInput={(e) => setRulePath(e.currentTarget.value)}
                 />
@@ -293,11 +450,22 @@ export default function App() {
 
           <Show when={section() === "settings" && cfg()}>
             <div class="card">
-              <h2>Behavior</h2>
+              <h2>{t("app.tab.settings")}</h2>
               <label class="check">
                 <input
                   type="checkbox"
-                  checked={cfg()!.startWithOs}
+                  checked={cfg()!.startElevated !== false}
+                  onChange={async (e) => {
+                    await invoke("set_start_elevated", { enabled: e.currentTarget.checked });
+                    refresh();
+                  }}
+                />
+                {t("settings.elevated")}
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={cfg()!.startWithOs !== false}
                   onChange={async (e) => {
                     await invoke("set_autostart", { enabled: e.currentTarget.checked });
                     refresh();
@@ -305,6 +473,25 @@ export default function App() {
                 />
                 {t("settings.autostart")}
               </label>
+              <label class="field">
+                {t("settings.theme")}
+                <select
+                  class="input"
+                  value={cfg()!.uiTheme || "system"}
+                  onChange={async (e) => {
+                    const next = { ...cfg()!, uiTheme: e.currentTarget.value };
+                    applyTheme(next, systemTheme());
+                    await save(next);
+                  }}
+                >
+                  <option value="system">{t("settings.theme.system")}</option>
+                  <option value="light">{t("settings.theme.light")}</option>
+                  <option value="dark">{t("settings.theme.dark")}</option>
+                </select>
+              </label>
+              <p class="muted">
+                {t("settings.theme.detected")}: {themeLabel()}
+              </p>
               <label class="field">
                 Language
                 <select
@@ -323,6 +510,221 @@ export default function App() {
           </Show>
         </main>
       </div>
+
+      <Show when={draft()}>
+        <div class="overlay" onClick={() => setDraft(null)}>
+          <div class="dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>
+              {protocols.find((p) => p.id === draft()!.protocol)?.label} {t("proxy.details")}
+            </h2>
+            <label class="field">
+              {draft()!.protocol === "wireGuard" ? t("proxy.endpoint") : t("proxy.host")}
+              <input
+                class="input"
+                value={draft()!.host}
+                onInput={(e) => patchDraft({ host: e.currentTarget.value })}
+              />
+            </label>
+            <label class="field">
+              {t("proxy.port")}
+              <input
+                class="input"
+                type="number"
+                value={draft()!.port}
+                onInput={(e) => patchDraft({ port: Number(e.currentTarget.value) || 0 })}
+              />
+            </label>
+            <Show when={draft()!.protocol === "http" || draft()!.protocol === "socks5"}>
+              <label class="field">
+                {t("proxy.username")}
+                <input
+                  class="input"
+                  value={draft()!.username}
+                  onInput={(e) => patchDraft({ username: e.currentTarget.value })}
+                />
+              </label>
+              <label class="field">
+                {t("proxy.password")}
+                <input
+                  class="input"
+                  type="password"
+                  value={draft()!.password}
+                  onInput={(e) => patchDraft({ password: e.currentTarget.value })}
+                />
+              </label>
+            </Show>
+            <Show when={draft()!.protocol === "http"}>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={draft()!.tlsToProxy}
+                  onChange={(e) => patchDraft({ tlsToProxy: e.currentTarget.checked })}
+                />
+                {t("proxy.tlsToProxy")}
+              </label>
+            </Show>
+            <Show when={draft()!.protocol === "shadowsocks"}>
+              <label class="field">
+                {t("proxy.method")}
+                <input
+                  class="input"
+                  value={draft()!.ssMethod}
+                  onInput={(e) => patchDraft({ ssMethod: e.currentTarget.value })}
+                />
+              </label>
+              <label class="field">
+                {t("proxy.password")}
+                <input
+                  class="input"
+                  type="password"
+                  value={draft()!.password}
+                  onInput={(e) => patchDraft({ password: e.currentTarget.value })}
+                />
+              </label>
+            </Show>
+            <Show
+              when={
+                draft()!.protocol === "vmess" ||
+                draft()!.protocol === "vless" ||
+                draft()!.protocol === "trojan"
+              }
+            >
+              <Show when={draft()!.protocol !== "trojan"}>
+                <label class="field">
+                  UUID
+                  <input
+                    class="input"
+                    value={draft()!.uuid}
+                    onInput={(e) => patchDraft({ uuid: e.currentTarget.value })}
+                  />
+                </label>
+              </Show>
+              <Show when={draft()!.protocol === "vmess"}>
+                <label class="field">
+                  alterId
+                  <input
+                    class="input"
+                    type="number"
+                    value={draft()!.alterId}
+                    onInput={(e) => patchDraft({ alterId: Number(e.currentTarget.value) || 0 })}
+                  />
+                </label>
+                <label class="field">
+                  {t("proxy.security")}
+                  <input
+                    class="input"
+                    value={draft()!.security}
+                    onInput={(e) => patchDraft({ security: e.currentTarget.value })}
+                  />
+                </label>
+              </Show>
+              <Show when={draft()!.protocol === "trojan"}>
+                <label class="field">
+                  {t("proxy.password")}
+                  <input
+                    class="input"
+                    type="password"
+                    value={draft()!.password}
+                    onInput={(e) => patchDraft({ password: e.currentTarget.value })}
+                  />
+                </label>
+              </Show>
+              <Show when={draft()!.protocol === "vless"}>
+                <label class="field">
+                  flow
+                  <input
+                    class="input"
+                    value={draft()!.flow}
+                    onInput={(e) => patchDraft({ flow: e.currentTarget.value })}
+                  />
+                </label>
+              </Show>
+              <label class="field">
+                network
+                <input
+                  class="input"
+                  value={draft()!.network}
+                  onInput={(e) => patchDraft({ network: e.currentTarget.value })}
+                />
+              </label>
+              <label class="field">
+                SNI
+                <input
+                  class="input"
+                  value={draft()!.sni}
+                  onInput={(e) => patchDraft({ sni: e.currentTarget.value })}
+                />
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={draft()!.tlsEnabled}
+                  onChange={(e) => patchDraft({ tlsEnabled: e.currentTarget.checked })}
+                />
+                TLS
+              </label>
+            </Show>
+            <Show when={draft()!.protocol === "wireGuard"}>
+              <label class="field">
+                {t("proxy.privateKey")}
+                <input
+                  class="input"
+                  value={draft()!.wgPrivateKey}
+                  onInput={(e) => patchDraft({ wgPrivateKey: e.currentTarget.value })}
+                />
+              </label>
+              <label class="field">
+                {t("proxy.publicKey")}
+                <input
+                  class="input"
+                  value={draft()!.wgPublicKey}
+                  onInput={(e) => patchDraft({ wgPublicKey: e.currentTarget.value })}
+                />
+              </label>
+              <label class="field">
+                {t("proxy.preshared")}
+                <input
+                  class="input"
+                  value={draft()!.wgPresharedKey}
+                  onInput={(e) => patchDraft({ wgPresharedKey: e.currentTarget.value })}
+                />
+              </label>
+              <label class="field">
+                {t("proxy.localAddress")}
+                <input
+                  class="input"
+                  value={draft()!.wgLocalAddress}
+                  onInput={(e) => patchDraft({ wgLocalAddress: e.currentTarget.value })}
+                />
+              </label>
+              <label class="field">
+                DNS
+                <input
+                  class="input"
+                  value={draft()!.wgDns}
+                  onInput={(e) => patchDraft({ wgDns: e.currentTarget.value })}
+                />
+              </label>
+              <label class="field">
+                Allowed IPs
+                <input
+                  class="input"
+                  value={draft()!.wgAllowedIps}
+                  onInput={(e) => patchDraft({ wgAllowedIps: e.currentTarget.value })}
+                />
+              </label>
+            </Show>
+            <div class="row">
+              <button class="btn primary" onClick={saveDraft}>
+                {t("app.saved")}
+              </button>
+              <button class="btn ghost" onClick={() => setDraft(null)}>
+                {t("proxy.cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
     </div>
   );
 }

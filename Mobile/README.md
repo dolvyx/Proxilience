@@ -1,6 +1,6 @@
-# Proxilience Mobile 2.0.0
+# Proxilience Mobile 4.1.0
 
-Flutter app (`version: 2.0.0+3`) with:
+Flutter app (`version: 4.1.0+4`) with:
 
 - Shared l10n bridge (`lib/l10n` + `assets/i18n`, generated from `tools/gen_loc.py` keys)
 - Android `VpnService` backed by sing-box libbox, exposed on MethodChannel `com.dolvyx.proxilience/tunnel`

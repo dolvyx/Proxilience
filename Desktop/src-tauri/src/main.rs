@@ -7,8 +7,10 @@ fn main() {
         if args.iter().any(|a| a == "--elevated-child") {
             std::env::set_var("PROXILIENCE_ELEVATED", "1");
         }
-        // Release builds request admin for TUN; skip in debug and when explicitly opted out.
+        // Release builds request admin for TUN when the setting is on (the default).
+        // Debug builds skip this, and --no-elevate opts out.
         if !cfg!(debug_assertions)
+            && proxilience_desktop_lib::wants_elevation()
             && !proxilience_desktop_lib::elevation::is_elevated()
             && !args.iter().any(|a| a == "--no-elevate" || a == "--elevated-child")
         {

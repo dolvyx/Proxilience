@@ -181,8 +181,14 @@ pub struct AppConfig {
     pub bypass_hosts: Vec<BypassEntry>,
     #[serde(default)]
     pub proxy_all_traffic: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub start_with_os: bool,
+    /// Launch elevated. Windows TUN needs administrator rights.
+    #[serde(default = "default_true")]
+    pub start_elevated: bool,
+    /// `system`, `light`, or `dark`. `system` follows the OS appearance.
+    #[serde(default = "default_theme")]
+    pub ui_theme: String,
     #[serde(default)]
     pub start_proxy_on_launch: bool,
     #[serde(default = "default_true")]
@@ -211,6 +217,9 @@ fn default_log_level() -> String {
 fn default_lang() -> String {
     "en".into()
 }
+fn default_theme() -> String {
+    "system".into()
+}
 
 impl Default for AppConfig {
     fn default() -> Self {
@@ -226,7 +235,9 @@ impl Default for AppConfig {
             rules: Vec::new(),
             bypass_hosts: Vec::new(),
             proxy_all_traffic: false,
-            start_with_os: false,
+            start_with_os: true,
+            start_elevated: true,
+            ui_theme: default_theme(),
             start_proxy_on_launch: false,
             minimize_to_tray: true,
             close_to_tray: true,
