@@ -1,0 +1,17 @@
+{
+  "@@locale": "en",
+  "appTitle": "Proxilience",
+  "@appTitle": { "description": "App title" },
+  "statusStopped": "Stopped",
+  "statusRunning": "Running",
+  "statusStub": "Platform tunnel stub",
+  "actionStart": "Start",
+  "actionStop": "Stop",
+  "actionPaste": "Paste config",
+  "hintPaste": "Paste proxy / WireGuard / URI",
+  "navProxy": "Proxy",
+  "navRules": "Rules",
+  "navSettings": "Settings",
+  "androidVpnStub": "Android VpnService channel ready (libbox TBD)",
+  "iosNeStub": "iOS Network Extension stub (signing required)"
+}

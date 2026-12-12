@@ -1,0 +1,16 @@
+{
+  "@@locale": "ru",
+  "appTitle": "Proxilience",
+  "statusStopped": "Остановлено",
+  "statusRunning": "Работает",
+  "statusStub": "Заглушка туннеля платформы",
+  "actionStart": "Старт",
+  "actionStop": "Стоп",
+  "actionPaste": "Вставить конфиг",
+  "hintPaste": "Вставьте proxy / WireGuard / URI",
+  "navProxy": "Прокси",
+  "navRules": "Правила",
+  "navSettings": "Настройки",
+  "androidVpnStub": "Android VpnService канал готов (libbox позже)",
+  "iosNeStub": "iOS Network Extension stub (нужна подпись)"
+}

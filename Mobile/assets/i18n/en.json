@@ -1,0 +1,14 @@
+{
+  "app.start": "Start",
+  "app.stop": "Stop",
+  "app.status.running": "Running",
+  "app.status.stop": "Stopped",
+  "app.tab.proxy": "Proxy",
+  "app.tab.rules": "Rules",
+  "app.tab.settings": "Settings",
+  "app.proxy.paste": "Paste",
+  "app.allTraffic": "All traffic through proxy",
+  "app.hint.noHost": "Set host / paste a config first",
+  "app.hint.noRules": "Add rules or enable all traffic",
+  "app.hint.running": "Tunnel up"
+}
