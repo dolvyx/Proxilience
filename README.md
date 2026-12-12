@@ -31,6 +31,12 @@ crates/proxilience-engine/
 packages/schema/         # proxilience-config.v2.schema.json
 packages/i18n/           # shared string export
 legacy/windows-wpf/      # frozen 1.6.x
+Setup/                   # per-OS installer scripts and package manifests
+  Windows/               # MSI / NSIS / Setup.exe staging, scoop, winget
+  macOS/                 # dmg / pkg staging
+  Linux/                 # AppImage / deb / rpm staging
+  Android/               # apk / aab staging (Flutter project stays in Mobile/Android)
+  iOS/                   # ipa staging (Flutter project stays in Mobile/iOS)
 tools/                   # gen_loc, packaging helpers
 ```
 
@@ -85,7 +91,8 @@ See `Mobile/README.md`.
 cd legacy\windows-wpf
 .\build.ps1
 .\build.ps1 -Portable
-..\..\tools\update-packaging-hashes.ps1   # updates legacy packaging manifests
+..\..\Setup\Windows\update-packaging-hashes.ps1   # updates Windows scoop/winget manifests
+..\..\Setup\Windows\stage.ps1                    # copies built Windows installers into Setup\Windows\artifacts
 ```
 
 ## CI

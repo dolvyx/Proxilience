@@ -13,6 +13,20 @@ release/
 legacy/windows-wpf/src/Proxilience.Setup/Resources/payload.zip
 assets/logo.jpg
 
+# Staged installers (scripts and manifests stay tracked)
+Setup/**/artifacts/
+Setup/**/*.exe
+Setup/**/*.msi
+Setup/**/*.dmg
+Setup/**/*.pkg
+Setup/**/*.AppImage
+Setup/**/*.deb
+Setup/**/*.rpm
+Setup/**/*.apk
+Setup/**/*.aab
+Setup/**/*.ipa
+Setup/**/*.zip
+
 # Never keep build outputs in repo root
 /Proxilience.exe
 /Proxilience.Setup.exe
