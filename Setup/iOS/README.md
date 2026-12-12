@@ -9,7 +9,10 @@ Expected artifacts:
 - `.ipa` from `Mobile/build/ios/ipa`
 
 ```bash
+bash Setup/iOS/build.sh
 bash Setup/iOS/stage.sh
 ```
+
+An IPA needs macOS, Xcode, and Apple signing. Without a certificate the build stages an unsigned `Runner.app`. The Packages workflow runs that unsigned build on a macOS runner.
 
 The script copies an IPA that a previous iOS archive already produced.

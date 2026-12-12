@@ -12,6 +12,9 @@ Expected artifacts:
 `scoop/` and `winget/` are the package-manager manifests moved from the legacy packaging folder. They still describe the 1.6.3 Windows release until a 2.0 package is published.
 
 ```powershell
+# Build Desktop 2.0 MSI and NSIS installers, then stage them.
+.\Setup\Windows\build.ps1
+
 # Build the legacy installer, then copy whatever Windows packages already exist.
 .\Setup\Windows\build-legacy.ps1
 .\Setup\Windows\stage.ps1

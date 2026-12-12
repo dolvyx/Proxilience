@@ -62,6 +62,8 @@ Mobile/iOS/Flutter/ephemeral/
 Mobile/Android/.gradle/
 Mobile/Android/local.properties
 Mobile/Android/app/build/
+Mobile/Android/build/
+Mobile/Android/.gradle/
 Mobile/.idea/
 
 # Loc generator scratch / caches / agent debris

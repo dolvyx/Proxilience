@@ -10,7 +10,10 @@ Expected artifacts:
 - `.aab` from `Mobile/build/app/outputs/bundle`
 
 ```bash
+bash Setup/Android/build.sh
 bash Setup/Android/stage.sh
 ```
+
+The build needs Flutter and an Android SDK. The Packages workflow installs both and uploads `setup-android`.
 
 The script copies packages that a previous Flutter Android build already produced.
