@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Platform channel placeholder for libbox / VpnService / Network Extension.
+/// Platform channel for libbox VpnService and the iOS Network Extension.
 class TunnelChannel {
   TunnelChannel._();
   static final TunnelChannel instance = TunnelChannel._();
@@ -26,23 +26,32 @@ class TunnelChannel {
 
   Future<void> start(String configText) async {
     try {
-      await _channel.invokeMethod('start', {'config': configText});
-      running = true;
-      lastMessage = 'started';
+      final started = await _channel.invokeMethod<Map>('start', {'config': configText});
+      running = started?['running'] == true;
+      lastMessage = started?['message']?.toString() ?? 'started';
+      if (!running) {
+        await init();
+      }
     } on MissingPluginException {
-      running = true;
-      lastMessage = 'stub start (${defaultTargetPlatform.name})';
+      running = false;
+      lastMessage = 'tunnel plugin missing (${defaultTargetPlatform.name})';
+    } on PlatformException catch (e) {
+      running = false;
+      lastMessage = e.message ?? e.code;
     }
   }
 
   Future<void> stop() async {
     try {
-      await _channel.invokeMethod('stop');
-      running = false;
-      lastMessage = 'stopped';
+      final stopped = await _channel.invokeMethod<Map>('stop');
+      running = stopped?['running'] == true;
+      lastMessage = stopped?['message']?.toString() ?? 'stopped';
     } on MissingPluginException {
       running = false;
-      lastMessage = 'stub stop';
+      lastMessage = 'tunnel plugin missing';
+    } on PlatformException catch (e) {
+      lastMessage = e.message ?? e.code;
+      await init();
     }
   }
 }

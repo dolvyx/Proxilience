@@ -5,104 +5,256 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
-import android.os.ParcelFileDescriptor
+import android.util.Log
+import io.nekohasekai.libbox.CommandServer
+import io.nekohasekai.libbox.CommandServerHandler
+import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.libbox.OverrideOptions
+import io.nekohasekai.libbox.SetupOptions
+import io.nekohasekai.libbox.SystemProxyStatus
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
- * VpnService stub — wires Flutter MethodChannel to a future libbox session.
- * Does not establish a real TUN yet; establishes the Android surface for M1+.
+ * Android VPN service backed by the sing-box libbox runtime.
+ * openTun is owned by libbox through [ProxiliencePlatform].
  */
-class ProxilienceVpnService : VpnService() {
-  private var tun: ParcelFileDescriptor? = null
+class ProxilienceVpnService : VpnService(), CommandServerHandler {
+  private val worker = Executors.newSingleThreadExecutor()
+  private var server: CommandServer? = null
+  private var platform: ProxiliencePlatform? = null
+  private var lastConfig: String = ""
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
-      ACTION_STOP -> {
-        stopTunnel()
+      ACTION_STOP -> worker.execute {
+        stopTunnel("stopped")
+        finishStop()
         stopSelf()
-        return START_NOT_STICKY
       }
       else -> {
-        val config = intent?.getStringExtra(EXTRA_CONFIG) ?: ""
-        startStub(config)
+        val config = intent?.getStringExtra(EXTRA_CONFIG).orEmpty()
+        worker.execute { startLibbox(config) }
       }
     }
     return START_STICKY
   }
 
-  private fun startStub(config: String) {
-    ensureNotification()
-    // Placeholder builder — real libbox will own the FD.
+  private fun startLibbox(raw: String) {
     try {
-      if (tun == null) {
-        tun = Builder()
-          .setSession("Proxilience")
-          .addAddress("10.0.0.2", 32)
-          .addDnsServer("1.1.1.1")
-          .addRoute("0.0.0.0", 0)
-          .establish()
-      }
+      ensureForeground()
+      val config = if (raw.isBlank() && lastConfig.isNotBlank()) lastConfig else LibboxConfig.toSingBoxJson(raw)
+      lastConfig = config
+      File(filesDir, "libbox-config.json").writeText(config)
+      prepareRuntime()
+      Libbox.checkConfig(config)
+      stopServerOnly()
+      val nextPlatform = ProxiliencePlatform(this)
+      platform = nextPlatform
+      val next = Libbox.newCommandServer(this, nextPlatform)
+      next.start()
+      next.startOrReloadService(config, OverrideOptions())
+      server = next
       isRunning = true
-      lastMessage = if (config.isBlank()) {
-        "VpnService stub up (empty config)"
-      } else {
-        "VpnService stub up (config ${config.length} chars) — libbox TBD"
-      }
+      lastMessage = "libbox ${Libbox.version()} running"
+      startError = null
     } catch (e: Exception) {
-      lastMessage = "VpnService stub error: ${e.message}"
+      Log.e(TAG, "libbox start failed", e)
       isRunning = false
+      lastMessage = e.message ?: e.javaClass.simpleName
+      startError = lastMessage
+      stopServerOnly()
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      stopSelf()
+    } finally {
+      startLatch?.countDown()
     }
   }
 
-  private fun stopTunnel() {
-    tun?.close()
-    tun = null
-    isRunning = false
-    lastMessage = "stopped"
+  private fun prepareRuntime() {
+    go.Seq.setContext(applicationContext)
+    Libbox.touch()
+    if (setupDone) return
+    val base = File(filesDir, "libbox").apply { mkdirs() }
+    val working = File(base, "working").apply { mkdirs() }
+    val temp = File(cacheDir, "libbox").apply { mkdirs() }
+    val options = SetupOptions()
+    options.basePath = base.absolutePath
+    options.workingPath = working.absolutePath
+    options.tempPath = temp.absolutePath
+    options.fixAndroidStack = true
+    options.logMaxLines = 300
+    options.debug = false
+    options.appVersion = "2.0.0"
+    options.appMarketingVersion = "2.0.0"
+    Libbox.setup(options)
+    setupDone = true
   }
 
-  private fun ensureNotification() {
+  private fun stopTunnel(message: String) {
+    stopServerOnly()
+    isRunning = false
+    lastMessage = message
+    try {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun stopServerOnly() {
+    try {
+      server?.closeService()
+    } catch (e: Exception) {
+      Log.w(TAG, "closeService: ${e.message}")
+    }
+    try {
+      server?.close()
+    } catch (_: Exception) {
+    }
+    server = null
+    platform?.closeTun()
+    platform = null
+  }
+
+  private fun finishStop() {
+    stopLatch?.countDown()
+  }
+
+  private fun ensureForeground() {
     val channelId = "proxilience_vpn"
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val nm = getSystemService(NotificationManager::class.java)
-      nm.createNotificationChannel(
-        NotificationChannel(channelId, "Proxilience VPN", NotificationManager.IMPORTANCE_LOW)
+      val manager = getSystemService(NotificationManager::class.java)
+      manager.createNotificationChannel(
+        NotificationChannel(channelId, "Proxilience VPN", NotificationManager.IMPORTANCE_LOW),
       )
-      val notification = Notification.Builder(this, channelId)
-        .setContentTitle("Proxilience")
-        .setContentText(lastMessage)
-        .setSmallIcon(android.R.drawable.ic_lock_lock)
-        .build()
+    }
+    val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      Notification.Builder(this, channelId)
+    } else {
+      @Suppress("DEPRECATION")
+      Notification.Builder(this)
+    }
+    val notification = builder
+      .setContentTitle("Proxilience")
+      .setContentText("VPN is starting")
+      .setSmallIcon(android.R.drawable.ic_lock_lock)
+      .setOngoing(true)
+      .build()
+    if (Build.VERSION.SDK_INT >= 34) {
+      startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+    } else {
       startForeground(1, notification)
     }
   }
 
+  override fun serviceStop() {
+    worker.execute {
+      stopTunnel("stopped by libbox")
+      stopSelf()
+    }
+  }
+
+  override fun serviceReload() {
+    worker.execute { startLibbox(lastConfig) }
+  }
+
+  override fun getSystemProxyStatus(): SystemProxyStatus {
+    val status = SystemProxyStatus()
+    status.available = false
+    status.enabled = false
+    return status
+  }
+
+  override fun setSystemProxyEnabled(enabled: Boolean) {}
+
+  override fun writeDebugMessage(message: String) {
+    Log.d(TAG, message)
+  }
+
+  override fun connectSSHAgent(): Int {
+    throw Exception("SSH agent is not available on Android")
+  }
+
+  override fun triggerNativeCrash() {
+    throw Exception("native crash trigger is disabled")
+  }
+
+  override fun onRevoke() {
+    worker.execute {
+      stopTunnel("VPN permission revoked")
+      stopSelf()
+    }
+    super.onRevoke()
+  }
+
   override fun onDestroy() {
-    stopTunnel()
+    try {
+      worker.submit { stopTunnel("stopped") }.get(8, TimeUnit.SECONDS)
+    } catch (_: Exception) {
+    }
+    worker.shutdownNow()
     super.onDestroy()
   }
 
   companion object {
+    private const val TAG = "ProxilienceVpn"
     const val ACTION_STOP = "com.dolvyx.proxilience.VPN_STOP"
     const val EXTRA_CONFIG = "config"
-    @JvmStatic var isRunning: Boolean = false
-    @JvmStatic var lastMessage: String = "idle"
+
+    @JvmStatic @Volatile var isRunning: Boolean = false
+    @JvmStatic @Volatile var lastMessage: String = "idle"
+
+    @Volatile private var setupDone = false
+    @Volatile private var startLatch: CountDownLatch? = null
+    @Volatile private var stopLatch: CountDownLatch? = null
+    @Volatile private var startError: String? = null
 
     fun requestStart(context: Context, config: String) {
-      val i = Intent(context, ProxilienceVpnService::class.java)
-      i.putExtra(EXTRA_CONFIG, config)
+      val intent = Intent(context, ProxilienceVpnService::class.java)
+      intent.putExtra(EXTRA_CONFIG, config)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        context.startForegroundService(i)
+        context.startForegroundService(intent)
       } else {
-        context.startService(i)
+        context.startService(intent)
       }
     }
 
     fun requestStop(context: Context) {
-      val i = Intent(context, ProxilienceVpnService::class.java)
-      i.action = ACTION_STOP
-      context.startService(i)
+      val intent = Intent(context, ProxilienceVpnService::class.java)
+      intent.action = ACTION_STOP
+      context.startService(intent)
+    }
+
+    fun startAndWait(context: Context, config: String, timeoutMs: Long): Pair<Boolean, String> {
+      val latch = CountDownLatch(1)
+      startLatch = latch
+      startError = null
+      requestStart(context, config)
+      if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+        return false to "libbox start timed out"
+      }
+      val error = startError
+      return if (error == null && isRunning) {
+        true to lastMessage
+      } else {
+        false to (error ?: lastMessage)
+      }
+    }
+
+    fun stopAndWait(context: Context, timeoutMs: Long): Pair<Boolean, String> {
+      if (!isRunning && lastMessage == "idle") {
+        return true to "stopped"
+      }
+      val latch = CountDownLatch(1)
+      stopLatch = latch
+      requestStop(context)
+      latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+      return (!isRunning) to lastMessage
     }
   }
 }

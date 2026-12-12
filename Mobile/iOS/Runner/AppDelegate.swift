@@ -23,10 +23,10 @@ import UIKit
         case "status":
           result(["running": self.running, "message": self.lastMessage])
         case "start":
-          // Network Extension wiring lives in TunnelExtension; requires Apple signing.
-          self.running = true
-          self.lastMessage = "iOS NE stub started (signing / provisioning required)"
-          result(nil)
+          // Packet Tunnel cannot start without Apple signing, the packet-tunnel entitlement, and provisioning.
+          self.running = false
+          self.lastMessage = "iOS Packet Tunnel is blocked until Apple signing and provisioning are available"
+          result(FlutterError(code: "ios_signing", message: self.lastMessage, details: nil))
         case "stop":
           self.running = false
           self.lastMessage = "iOS NE stub stopped"

@@ -16,4 +16,6 @@ bash Setup/Android/stage.sh
 
 The build needs Flutter and an Android SDK. The Packages workflow installs both and uploads `setup-android`.
 
+The first Gradle build downloads sing-box libbox 1.14.7 (`libbox.aar`, about 114 MB) into `Mobile/Android/app/libs/` and verifies its SHA-256. That file is not committed. The APK and AAB include the native `libbox.so` libraries for the packaged ABIs.
+
 The script copies packages that a previous Flutter Android build already produced.

@@ -1,7 +1,9 @@
 import NetworkExtension
 
 /// Network Extension stub for Proxilience 2.0.
-/// Real libbox / sing-box packet tunnel requires Apple Developer signing + entitlements.
+/// Packet Tunnel forwarding stays blocked until Apple Developer signing,
+/// the packet-tunnel-provider entitlement, and a provisioning profile exist.
+/// This provider does not load libbox and does not read or write tunnel packets.
 class PacketTunnelProvider: NEPacketTunnelProvider {
   override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
     let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")

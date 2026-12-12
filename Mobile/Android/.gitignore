@@ -1,6 +1,8 @@
 /.gradle
 /captures/
 /local.properties
+/app/libs/
+app/libs/
 GeneratedPluginRegistrant.java
 .cxx/
 

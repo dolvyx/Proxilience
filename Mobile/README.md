@@ -3,7 +3,7 @@
 Flutter app (`version: 2.0.0+3`) with:
 
 - Shared l10n bridge (`lib/l10n` + `assets/i18n`, generated from `tools/gen_loc.py` keys)
-- Android `VpnService` stub + MethodChannel `com.dolvyx.proxilience/tunnel`
+- Android `VpnService` backed by sing-box libbox, exposed on MethodChannel `com.dolvyx.proxilience/tunnel`
 - iOS Network Extension stub (`TunnelExtension/PacketTunnelProvider.swift`)
 
 ## Build
@@ -18,8 +18,8 @@ flutter run
 
 ### Android
 
-Needs Android SDK + accept VPN permission at runtime. `ProxilienceVpnService` is a stub until libbox is linked.
+Needs the Android SDK and VPN permission at runtime. The first Android build downloads libbox 1.14.7 and links it into `ProxilienceVpnService`. Start and stop go through that service. A device or emulator is required to bring the tunnel up; the Windows build only packages the app.
 
 ### iOS
 
-Requires Apple Developer account, Network Extension entitlement, and provisioning for `com.dolvyx.proxilience` / Packet Tunnel. The stub compiles in Xcode once Flutter generates the Runner project (`flutter create .` if regenerating).
+Packet Tunnel still cannot carry traffic from this Windows tree. A working Network Extension needs an Apple Developer account, the `packet-tunnel-provider` entitlement, an App Group shared with the Runner, a provisioning profile for `com.dolvyx.proxilience` and the tunnel bundle id, and a signed `NEPacketTunnelProvider` that owns the packet flow. This host has no Apple signing identity or Xcode, so the extension stays a stub: `startTunnel` applies placeholder network settings and does not run libbox. The Runner channel reports that signing and provisioning are required, and it does not claim a packet tunnel is forwarding traffic. See `Mobile/iOS/README.md`.
