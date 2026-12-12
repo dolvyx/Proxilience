@@ -11,7 +11,7 @@ Flutter app (`version: 2.0.0+3`) with:
 Flutter SDK is **optional** on contributor machines. If missing, the tree still contains a full manual scaffold.
 
 ```bash
-cd apps/mobile
+cd Mobile
 flutter pub get
 flutter run
 ```

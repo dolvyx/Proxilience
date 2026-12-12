@@ -24,7 +24,7 @@ if ($Core -or (-not $Desktop)) {
 
 if ($Desktop) {
   Write-Host "==> desktop frontend + host" -ForegroundColor Cyan
-  Push-Location (Join-Path $Root "apps\desktop")
+  Push-Location (Join-Path $Root "Desktop")
   npm install
   npm run build
   Pop-Location

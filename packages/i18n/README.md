@@ -4,8 +4,8 @@ Source of truth for strings remains `tools/gen_loc.py` (and legacy `legacy/windo
 
 Bridges:
 
-- Desktop: `apps/desktop/src/i18n.ts`
-- Mobile: `apps/mobile/lib/l10n` + `apps/mobile/assets/i18n`
+- Desktop: `Desktop/src/i18n.ts`
+- Mobile: `Mobile/lib/l10n` + `Mobile/assets/i18n`
 
 Export a JSON snapshot for tooling:
 

@@ -5,8 +5,11 @@ release/
 .vs/
 *.user
 *.suo
+*.pdb
+*.ilk
+*.exp
 
-# Legacy setup payload
+# Legacy setup payload (generated; do not commit)
 legacy/windows-wpf/src/Proxilience.Setup/Resources/payload.zip
 assets/logo.jpg
 
@@ -18,33 +21,47 @@ assets/logo.jpg
 
 # Rust / Tauri
 /target/
+**/target/
 **/*.rs.bk
 Cargo.lock.bak
-apps/desktop/src-tauri/gen/
+Desktop/src-tauri/gen/
+Desktop/src-tauri/target/
 
 # Node / frontend
 node_modules/
-apps/desktop/dist/
-apps/desktop/.vite/
+Desktop/dist/
+Desktop/.vite/
 *.local
+npm-debug.log*
+yarn-error.log*
 
 # Flutter
-apps/mobile/.dart_tool/
-apps/mobile/.packages
-apps/mobile/.flutter-plugins
-apps/mobile/.flutter-plugins-dependencies
-apps/mobile/build/
-apps/mobile/.pub-cache/
-apps/mobile/ios/Pods/
-apps/mobile/ios/.symlinks/
-apps/mobile/android/.gradle/
-apps/mobile/android/local.properties
+Mobile/.dart_tool/
+Mobile/.packages
+Mobile/.flutter-plugins
+Mobile/.flutter-plugins-dependencies
+Mobile/build/
+Mobile/.pub-cache/
+Mobile/iOS/Pods/
+Mobile/iOS/.symlinks/
+Mobile/iOS/Flutter/ephemeral/
+Mobile/Android/.gradle/
+Mobile/Android/local.properties
+Mobile/Android/app/build/
+Mobile/.idea/
 
-# Loc generator scratch / caches
+# Loc generator scratch / caches / agent debris
 tools/__pycache__/
+**/__pycache__/
+*.pyc
 tools/_deepl_cache.json
 tools/patch_*.py
 tools/i18n/
+*.tmp
+*.bak
+*.swp
+.agent/
+.cursor-tmp/
 
 # OS / IDE
 .DS_Store

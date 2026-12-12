@@ -1,12 +1,10 @@
 // Windows elevation helpers — relaunch Proxilience only, never Cursor/IDE.
 
-#[cfg(windows)]
 #[link(name = "shell32")]
 extern "system" {
     fn IsUserAnAdmin() -> i32;
 }
 
-#[cfg(windows)]
 pub fn is_elevated() -> bool {
     if std::env::var("PROXILIENCE_ELEVATED")
         .map(|v| v == "1")
@@ -17,13 +15,7 @@ pub fn is_elevated() -> bool {
     unsafe { IsUserAnAdmin() != 0 }
 }
 
-#[cfg(not(windows))]
-pub fn is_elevated() -> bool {
-    true
-}
-
 /// Re-launch the current executable elevated (UAC). Returns true if a new process was started.
-#[cfg(windows)]
 pub fn relaunch_elevated(args: &[String]) -> bool {
     use std::process::Command;
 
@@ -54,9 +46,4 @@ pub fn relaunch_elevated(args: &[String]) -> bool {
         .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
         .spawn()
         .is_ok()
-}
-
-#[cfg(not(windows))]
-pub fn relaunch_elevated(_args: &[String]) -> bool {
-    false
 }

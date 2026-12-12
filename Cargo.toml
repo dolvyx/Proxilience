@@ -3,7 +3,7 @@ resolver = "2"
 members = [
   "crates/proxilience-core",
   "crates/proxilience-engine",
-  "apps/desktop/src-tauri",
+  "Desktop/src-tauri",
 ]
 default-members = [
   "crates/proxilience-core",

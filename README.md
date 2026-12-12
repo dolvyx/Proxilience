@@ -13,16 +13,28 @@ Cross-platform smart proxy / tunnel client.
 
 ## Layout
 
+Shared application code stays shared. OS folders hold only platform-specific native, packaging, or host pieces. The Tauri and Flutter apps are not copied once per OS; `cfg` and platform plugins select the OS modules.
+
 ```
-apps/desktop/          # Tauri 2 + SolidJS OPS UI
-apps/mobile/           # Flutter 2.0.0+3 (VpnService + NE stubs)
+Desktop/                 # shared Tauri 2 + SolidJS UI and host
+  src/                   # cross-platform UI
+  src-tauri/             # shared host; dispatches into OS folders
+  Windows/               # UAC elevation + Task Scheduler autostart
+  macOS/                 # LaunchAgent autostart
+  Linux/                 # XDG autostart entry
+Mobile/                  # shared Flutter app (lib, l10n, assets)
+  Android/               # VpnService + MethodChannel project
+  iOS/                   # Runner + Network Extension stub
+  link-flutter-platforms.sh
 crates/proxilience-core/
 crates/proxilience-engine/
-packages/schema/       # proxilience-config.v2.schema.json
-packages/i18n/         # shared string export
-legacy/windows-wpf/    # frozen 1.6.x
-tools/                 # gen_loc, packaging helpers
+packages/schema/         # proxilience-config.v2.schema.json
+packages/i18n/           # shared string export
+legacy/windows-wpf/      # frozen 1.6.x
+tools/                   # gen_loc, packaging helpers
 ```
+
+Flutter tooling looks for lowercase `android/` and `ios/` beside `Mobile/pubspec.yaml`. Windows and default macOS volumes treat `Android`/`android` and `iOS`/`ios` as the same path. On a case-sensitive checkout, run `Mobile/link-flutter-platforms.sh` so those names point at `Android` and `iOS`.
 
 ## Desktop (Tauri)
 
@@ -35,7 +47,7 @@ cargo test -p proxilience-core -p proxilience-engine
 ```
 
 ```powershell
-cd apps/desktop
+cd Desktop
 npm install
 npm run build
 # optional: cargo install tauri-cli --locked
@@ -56,7 +68,8 @@ Features in 2.0 desktop host:
 Flutter SDK is optional for contributors. The tree is a **manual scaffold** when `flutter` is missing.
 
 ```bash
-cd apps/mobile
+cd Mobile
+# case-sensitive filesystems: bash link-flutter-platforms.sh
 flutter pub get   # when Flutter is installed
 flutter run
 ```
@@ -64,7 +77,7 @@ flutter run
 - Android: `ProxilienceVpnService` stub + MethodChannel `com.dolvyx.proxilience/tunnel` (libbox TBD)
 - iOS: `PacketTunnelProvider` stub — needs Apple Developer signing / Network Extension entitlement
 
-See `apps/mobile/README.md`.
+See `Mobile/README.md`.
 
 ## Legacy WPF 1.6.x
 
