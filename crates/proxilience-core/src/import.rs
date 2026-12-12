@@ -86,6 +86,9 @@ fn import_http_socks(line: &str) -> Result<ImportResult, ImportError> {
         settings.protocol = ProxyProtocol::Http;
     }
     normalize_endpoint(&mut settings, line)?;
+    if line.to_ascii_lowercase().starts_with("https://") {
+        settings.tls_to_proxy = true;
+    }
     let summary = format!("{} {}:{}", settings.protocol, settings.host, settings.port);
     Ok(ImportResult { settings, summary })
 }
@@ -107,10 +110,13 @@ fn normalize_endpoint(settings: &mut ProxySettings, raw: &str) -> Result<(), Imp
         .host_str()
         .ok_or_else(|| ImportError::Invalid("missing host".into()))?
         .to_string();
-    let port = url.port().unwrap_or(match settings.protocol {
-        ProxyProtocol::Socks5 => 1080,
-        _ => 8080,
-    });
+    let port = match url.port() {
+        Some(port) => port,
+        None => url.port_or_known_default().unwrap_or(match settings.protocol {
+            ProxyProtocol::Socks5 => 1080,
+            _ => 8080,
+        }),
+    };
     let user = url.username();
     if !user.is_empty() {
         settings.username = urlencoding_decode(user);
@@ -476,6 +482,7 @@ fn clash_fields_to_settings(f: &HashMap<String, String>) -> Option<ImportResult>
             port,
             username: f.get("username").cloned().unwrap_or_default(),
             password: f.get("password").cloned().unwrap_or_default(),
+            tls_to_proxy: ty == "https",
             ..ProxySettings::default()
         },
         "trojan" => ProxySettings {
@@ -520,6 +527,20 @@ fn clash_fields_to_settings(f: &HashMap<String, String>) -> Option<ImportResult>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scheme_default_ports_are_kept() {
+        let http = import_text("http://example.com:80").unwrap();
+        assert_eq!(http.settings.port, 80);
+        assert!(!http.settings.tls_to_proxy);
+        let https = import_text("https://example.com:443").unwrap();
+        assert_eq!(https.settings.protocol, ProxyProtocol::Http);
+        assert_eq!(https.settings.port, 443);
+        assert!(https.settings.tls_to_proxy);
+        let https_custom = import_text("https://example.com:8443").unwrap();
+        assert_eq!(https_custom.settings.port, 8443);
+        assert!(https_custom.settings.tls_to_proxy);
+    }
 
     #[test]
     fn socks_uri() {

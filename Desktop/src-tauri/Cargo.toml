@@ -8,6 +8,11 @@ description = "Proxilience 2.0 desktop (Tauri)"
 name = "proxilience_desktop_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
+[features]
+# Embed the frontend for plain cargo builds. `tauri dev` turns this off.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

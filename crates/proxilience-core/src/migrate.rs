@@ -7,20 +7,24 @@ use crate::protocol::ProxyProtocol;
 use crate::CONFIG_SCHEMA_VERSION;
 
 /// Load either v2 config or legacy 1.6 JSON and return a normalized v2 `AppConfig`.
-pub fn load_or_migrate(json: &str) -> Result<AppConfig, serde_json::Error> {
-    let value: Value = serde_json::from_str(json)?;
+pub fn load_or_migrate(json: &str) -> Result<AppConfig, String> {
+    let json = json.strip_prefix('\u{feff}').unwrap_or(json);
+    let value: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    if !value.is_object() {
+        return Err("config root must be a JSON object".into());
+    }
     if value
         .get("schemaVersion")
         .and_then(|v| v.as_u64())
         .unwrap_or(0)
         >= CONFIG_SCHEMA_VERSION as u64
     {
-        return AppConfig::from_json(json);
+        return AppConfig::from_json(json).map_err(|e| e.to_string());
     }
-    Ok(migrate_legacy_value(&value))
+    migrate_legacy_value(&value)
 }
 
-fn migrate_legacy_value(v: &Value) -> AppConfig {
+fn migrate_legacy_value(v: &Value) -> Result<AppConfig, String> {
     let mut cfg = AppConfig::default();
     if let Some(proxy) = v.get("proxy") {
         cfg.proxy = map_proxy(proxy);
@@ -116,7 +120,7 @@ fn migrate_legacy_value(v: &Value) -> AppConfig {
         .unwrap_or("en")
         .to_string();
     cfg.ensure_defaults();
-    cfg
+    Ok(cfg)
 }
 
 fn map_proxy(v: &Value) -> ProxySettings {
@@ -184,5 +188,12 @@ mod tests {
         assert!(cfg.start_with_os);
         assert_eq!(cfg.ui_language, "ru");
         assert_eq!(cfg.schema_version, CONFIG_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn non_object_config_is_rejected() {
+        for raw in ["null", "[]", "\"text\"", "1", "true", ""] {
+            assert!(load_or_migrate(raw).is_err(), "{raw} should be rejected");
+        }
     }
 }

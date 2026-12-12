@@ -5,7 +5,7 @@ pub mod elevation;
 use std::sync::{Arc, Mutex};
 
 use proxilience_core::{import_text, AppConfig, ProxyProfile, ProxyRule, RuleKind};
-use proxilience_engine::{load_config, save_config, EngineStatus, ProxyEngine};
+use proxilience_engine::{backup_corrupt_config, config_path, load_config, save_config, EngineStatus, ProxyEngine};
 use tauri::Manager;
 
 struct AppState {
@@ -42,11 +42,7 @@ fn import_clipboard(text: String, state: tauri::State<'_, AppState>) -> Result<S
 fn paste_as_profile(text: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
     let result = import_text(&text).map_err(|e| e.to_string())?;
     let mut guard = state.config.lock().map_err(|e| e.to_string())?;
-    let name = if result.summary.len() > 48 {
-        format!("{}…", &result.summary[..45])
-    } else {
-        result.summary.clone()
-    };
+    let name = truncate_profile_name(&result.summary);
     let profile = ProxyProfile::new(name.clone(), result.settings);
     let id = profile.id.clone();
     guard.profiles.push(profile);
@@ -182,6 +178,18 @@ fn traffic_hint(state: tauri::State<'_, AppState>) -> Result<String, String> {
     Ok("Ready — press Start".into())
 }
 
+/// Truncate a profile name without splitting a UTF-8 character.
+pub fn truncate_profile_name(summary: &str) -> String {
+    if summary.len() <= 48 {
+        return summary.to_string();
+    }
+    let mut end = 45.min(summary.len());
+    while end > 0 && !summary.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &summary[..end])
+}
+
 fn push_log(state: tauri::State<'_, AppState>, line: String) {
     if let Ok(mut ui) = state.log_ui.lock() {
         ui.push(line);
@@ -194,16 +202,32 @@ pub fn run() {
     let quiet = args.iter().any(|a| a == "--quiet");
     let autostart = args.iter().any(|a| a == "--autostart");
 
-    let mut cfg = load_config().unwrap_or_default();
+    let (mut cfg, load_error) = match load_config() {
+        Ok(cfg) => (cfg, None),
+        Err(err) => {
+            let _ = backup_corrupt_config(&config_path());
+            (AppConfig::default(), Some(err.to_string()))
+        }
+    };
     cfg.ensure_defaults();
-    let _ = save_config(&cfg);
+    if load_error.is_none() {
+        let _ = save_config(&cfg);
+    }
 
     let start_on_launch = autostart && cfg.start_proxy_on_launch;
 
     let state = AppState {
         engine: Arc::new(ProxyEngine::new()),
         config: Mutex::new(cfg),
-        log_ui: Mutex::new(vec!["Proxilience 2.0 ready".into()]),
+        log_ui: Mutex::new({
+            let mut lines = vec!["Proxilience 2.0 ready".into()];
+            if let Some(err) = load_error {
+                lines.push(format!(
+                    "Config was not loaded and the file was left in place: {err}"
+                ));
+            }
+            lines
+        }),
     };
 
     tauri::Builder::default()
@@ -290,4 +314,27 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error running Proxilience desktop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::truncate_profile_name;
+
+    #[test]
+    fn unicode_profile_name_truncates_on_char_boundary() {
+        let summary = format!("http {}жжжжжжжжжжжжжжжжжжжж:8080", "x");
+        assert!(summary.len() > 48);
+        assert!(!summary.is_char_boundary(45));
+        let name = truncate_profile_name(&summary);
+        assert!(name.ends_with('…'));
+        assert!(name.len() < summary.len() + '…'.len_utf8());
+        let stem = name.trim_end_matches('…');
+        assert!(summary.starts_with(stem));
+        assert!(stem.len() <= 45);
+    }
+
+    #[test]
+    fn short_profile_name_is_unchanged() {
+        assert_eq!(truncate_profile_name("socks5 10.1.1.1:1080"), "socks5 10.1.1.1:1080");
+    }
 }

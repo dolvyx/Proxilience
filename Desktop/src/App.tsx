@@ -83,10 +83,9 @@ export default function App() {
   }
 
   async function selectProfile(id: string) {
-    const cfg = config();
-    if (!cfg) return;
-    const next = { ...cfg, activeProfileId: id };
-    await save(next);
+    await invoke("set_active_profile", { id });
+    setStatusMsg(t("app.saved"));
+    refresh();
   }
 
   async function addRule() {

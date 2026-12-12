@@ -12,7 +12,12 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         .collect();
     let global = config.proxy_all_traffic || enabled_rules.is_empty();
 
-    let outbound = build_proxy_outbound(&config.proxy)?;
+    let proxy_endpoint = build_proxy_endpoint(&config.proxy)?;
+    let outbound = if proxy_endpoint.is_some() {
+        None
+    } else {
+        Some(build_proxy_outbound(&config.proxy)?)
+    };
 
     let mut route_rules = vec![
         json!({ "action": "sniff" }),
@@ -58,10 +63,8 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
                     }
                 }
                 RuleKind::Folder => {
-                    // Folder matching via process_path_regex — escape and prefix
-                    let escaped = regex_escape(&rule.path.replace('\\', "/"));
                     route_rules.push(json!({
-                        "process_path_regex": [format!("(?i)^{escaped}.*")],
+                        "process_path_regex": [folder_process_regex(&rule.path)],
                         "outbound": "proxy"
                     }));
                 }
@@ -84,12 +87,12 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         config.log_level.as_str()
     };
 
-    Ok(json!({
+    let mut doc = json!({
         "log": { "level": log_level, "timestamp": true },
         "dns": {
             "servers": [
-                { "tag": "remote", "address": "8.8.8.8", "detour": "proxy" },
-                { "tag": "local", "address": "local" }
+                { "type": "udp", "tag": "remote", "server": "8.8.8.8", "detour": "proxy" },
+                { "type": "local", "tag": "local" }
             ],
             "strategy": "prefer_ipv4"
         },
@@ -101,21 +104,31 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
                 "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
                 "auto_route": true,
                 "strict_route": true,
-                "stack": "mixed",
-                "sniff": true
+                "stack": "mixed"
             }
         ],
-        "outbounds": [
-            outbound,
-            { "type": "direct", "tag": "direct" },
-            { "type": "block", "tag": "block" }
-        ],
+        "outbounds": outbounds_for(outbound),
         "route": {
             "auto_detect_interface": true,
+            "default_domain_resolver": "local",
             "rules": route_rules,
             "final": if global { "proxy" } else { "direct" }
         }
-    }))
+    });
+    if let Some(endpoint) = proxy_endpoint {
+        doc["endpoints"] = json!([endpoint]);
+    }
+    Ok(doc)
+}
+
+fn outbounds_for(proxy: Option<Value>) -> Value {
+    let mut outbounds = Vec::new();
+    if let Some(proxy) = proxy {
+        outbounds.push(proxy);
+    }
+    outbounds.push(json!({ "type": "direct", "tag": "direct" }));
+    outbounds.push(json!({ "type": "block", "tag": "block" }));
+    Value::Array(outbounds)
 }
 
 fn validate_proxy(p: &ProxySettings) -> Result<(), String> {
@@ -136,14 +149,23 @@ fn validate_proxy(p: &ProxySettings) -> Result<(), String> {
 
 fn build_proxy_outbound(p: &ProxySettings) -> Result<Value, String> {
     Ok(match p.protocol {
-        ProxyProtocol::Http => json!({
-            "type": "http",
-            "tag": "proxy",
-            "server": p.host,
-            "server_port": p.port,
-            "username": empty_to_null(&p.username),
-            "password": empty_to_null(&p.password)
-        }),
+        ProxyProtocol::Http => {
+            let mut outbound = json!({
+                "type": "http",
+                "tag": "proxy",
+                "server": p.host,
+                "server_port": p.port,
+                "username": empty_to_null(&p.username),
+                "password": empty_to_null(&p.password)
+            });
+            if p.tls_to_proxy {
+                outbound["tls"] = json!({
+                    "enabled": true,
+                    "server_name": if p.sni.is_empty() { p.host.clone() } else { p.sni.clone() }
+                });
+            }
+            outbound
+        }
         ProxyProtocol::Socks5 => json!({
             "type": "socks",
             "tag": "proxy",
@@ -154,30 +176,7 @@ fn build_proxy_outbound(p: &ProxySettings) -> Result<Value, String> {
             "password": empty_to_null(&p.password)
         }),
         ProxyProtocol::WireGuard => {
-            let local: Vec<String> = p
-                .wg_local_address
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            let allowed: Vec<String> = p
-                .wg_allowed_ips
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            json!({
-                "type": "wireguard",
-                "tag": "proxy",
-                "server": p.host,
-                "server_port": p.port,
-                "local_address": local,
-                "private_key": p.wg_private_key,
-                "peer_public_key": p.wg_public_key,
-                "pre_shared_key": empty_to_null(&p.wg_preshared_key),
-                "allowed_ips": allowed,
-                "persistent_keepalive_interval": p.wg_keepalive
-            })
+            return Err("WireGuard is emitted as a sing-box endpoint".into());
         }
         ProxyProtocol::Shadowsocks => json!({
             "type": "shadowsocks",
@@ -217,23 +216,75 @@ fn build_proxy_outbound(p: &ProxySettings) -> Result<Value, String> {
     })
 }
 
+fn build_proxy_endpoint(p: &ProxySettings) -> Result<Option<Value>, String> {
+    if p.protocol != ProxyProtocol::WireGuard {
+        return Ok(None);
+    }
+    let mut local: Vec<String> = p
+        .wg_local_address
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if local.is_empty() {
+        local.push("10.0.0.2/32".into());
+    }
+    let mut allowed: Vec<String> = p
+        .wg_allowed_ips
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if allowed.is_empty() {
+        allowed.push("0.0.0.0/0".into());
+        allowed.push("::/0".into());
+    }
+    let mut peer = json!({
+        "address": p.host,
+        "port": p.port,
+        "public_key": p.wg_public_key,
+        "allowed_ips": allowed,
+        "persistent_keepalive_interval": p.wg_keepalive
+    });
+    if !p.wg_preshared_key.is_empty() {
+        peer["pre_shared_key"] = Value::String(p.wg_preshared_key.clone());
+    }
+    Ok(Some(json!({
+        "type": "wireguard",
+        "tag": "proxy",
+        "address": local,
+        "private_key": p.wg_private_key,
+        "mtu": 1408,
+        "peers": [peer]
+    })))
+}
+
+/// Match a folder and the executables under it on Windows and POSIX paths.
+pub fn folder_process_regex(path: &str) -> String {
+    let trimmed = path.trim().trim_end_matches(['\\', '/']);
+    let mut escaped = String::with_capacity(trimmed.len() * 2);
+    for c in trimmed.chars() {
+        if c == '\\' || c == '/' {
+            escaped.push_str(r"[\\/]");
+        } else {
+            if matches!(
+                c,
+                '.' | '+' | '*' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '|' | '^' | '$'
+            ) {
+                escaped.push('\\');
+            }
+            escaped.push(c);
+        }
+    }
+    format!(r"(?i)^{escaped}[\\/].+\.exe$")
+}
+
 fn empty_to_null(s: &str) -> Value {
     if s.is_empty() {
         Value::Null
     } else {
         Value::String(s.to_string())
     }
-}
-
-fn regex_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() * 2);
-    for c in s.chars() {
-        if matches!(c, '.' | '+' | '*' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '|' | '\\' | '^' | '$') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
 }
 
 #[cfg(test)]
@@ -250,5 +301,129 @@ mod tests {
         let doc = build_singbox_config(&cfg).unwrap();
         assert_eq!(doc["inbounds"][0]["type"], "tun");
         assert_eq!(doc["route"]["final"], "proxy");
+        assert_eq!(doc["dns"]["servers"][0]["type"], "udp");
+        assert_eq!(doc["dns"]["servers"][1]["type"], "local");
+        assert!(doc["inbounds"][0].get("sniff").is_none());
+        assert_eq!(doc["route"]["default_domain_resolver"], "local");
+    }
+
+    #[test]
+    fn wireguard_uses_endpoint_peers_allowed_ips() {
+        let mut cfg = AppConfig::default();
+        cfg.proxy.protocol = proxilience_core::ProxyProtocol::WireGuard;
+        cfg.proxy.host = "1.2.3.4".into();
+        cfg.proxy.port = 51820;
+        cfg.proxy.wg_private_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into();
+        cfg.proxy.wg_public_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into();
+        cfg.proxy.wg_local_address = "10.0.0.2/32".into();
+        cfg.proxy.wg_allowed_ips = "0.0.0.0/0, ::/0".into();
+        cfg.proxy_all_traffic = true;
+        let doc = build_singbox_config(&cfg).unwrap();
+        assert!(doc["outbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|o| o.get("allowed_ips").is_none() && o["type"] != "wireguard"));
+        let endpoint = &doc["endpoints"][0];
+        assert_eq!(endpoint["type"], "wireguard");
+        assert_eq!(endpoint["tag"], "proxy");
+        assert_eq!(endpoint["address"][0], "10.0.0.2/32");
+        assert_eq!(endpoint["peers"][0]["public_key"], cfg.proxy.wg_public_key);
+        assert_eq!(endpoint["peers"][0]["allowed_ips"][0], "0.0.0.0/0");
+        assert_eq!(endpoint["peers"][0]["address"], "1.2.3.4");
+        assert_eq!(endpoint["peers"][0]["port"], 51820);
+        assert!(endpoint.get("allowed_ips").is_none());
+        assert!(endpoint.get("peer_public_key").is_none());
+        assert!(endpoint.get("local_address").is_none());
+    }
+
+    #[test]
+    fn folder_rule_matches_windows_backslashes() {
+        let pattern = folder_process_regex(r"C:\Users\anrus\AppData\Local\Programs\cursor");
+        assert!(pattern.contains(r"[\\/]"));
+        assert!(!pattern.contains("C:/Users"));
+        let re = regex_lite_match(&pattern, r"C:\Users\anrus\AppData\Local\Programs\cursor\Cursor.exe");
+        assert!(re, "pattern {pattern} should match a backslash process path");
+        assert!(regex_lite_match(
+            &pattern,
+            "C:/Users/anrus/AppData/Local/Programs/cursor/Cursor.exe"
+        ));
+        assert!(!regex_lite_match(
+            &pattern,
+            r"C:\Users\anrus\AppData\Local\Programs\cursor"
+        ));
+    }
+
+    /// Minimal matcher for the folder pattern shape used above, so the test does not need a regex crate.
+    fn regex_lite_match(pattern: &str, path: &str) -> bool {
+        let re = regex_engine(pattern);
+        re(path)
+    }
+
+    fn regex_engine(pattern: &str) -> impl Fn(&str) -> bool {
+        let pattern = pattern.to_string();
+        move |path: &str| match_folder(&pattern, path)
+    }
+
+    fn match_folder(pattern: &str, path: &str) -> bool {
+        // The generated pattern is (?i)^ + escaped segments joined by [\\/] + [\\/].+\.exe$
+        let body = pattern
+            .strip_prefix("(?i)^")
+            .and_then(|s| s.strip_suffix(r"[\\/].+\.exe$"))
+            .expect("folder pattern shape");
+        let path_lower = path.to_ascii_lowercase();
+        let mut expected = String::new();
+        let mut chars = body.chars().peekable();
+        let mut parts: Vec<String> = Vec::new();
+        while let Some(c) = chars.next() {
+            if c == '[' {
+                // consume [\\/]
+                let mut class = String::new();
+                for n in chars.by_ref() {
+                    if n == ']' {
+                        break;
+                    }
+                    class.push(n);
+                }
+                parts.push(expected.clone());
+                expected.clear();
+                let _ = class;
+            } else if c == '\\' {
+                if let Some(n) = chars.next() {
+                    expected.push(n.to_ascii_lowercase());
+                }
+            } else {
+                expected.push(c.to_ascii_lowercase());
+            }
+        }
+        parts.push(expected);
+        let mut rest = path_lower.as_str();
+        for (i, part) in parts.iter().enumerate() {
+            if !rest.starts_with(part) {
+                return false;
+            }
+            rest = &rest[part.len()..];
+            if i + 1 < parts.len() {
+                let Some(sep) = rest.chars().next() else {
+                    return false;
+                };
+                if sep != '\\' && sep != '/' {
+                    return false;
+                }
+                rest = &rest[sep.len_utf8()..];
+            }
+        }
+        let Some(sep) = rest.chars().next() else {
+            return false;
+        };
+        if sep != '\\' && sep != '/' {
+            return false;
+        }
+        rest = &rest[sep.len_utf8()..];
+        let Some(dot) = rest.rfind('.') else {
+            return false;
+        };
+        let name = &rest[..dot];
+        !name.is_empty() && !name.contains('\\') && !name.contains('/') && rest[dot..].eq_ignore_ascii_case(".exe")
     }
 }

@@ -35,6 +35,7 @@ pub struct EngineStatus {
 
 pub struct ProxyEngine {
     child: Arc<Mutex<Option<Child>>>,
+    owned_pid: Arc<Mutex<Option<u32>>>,
     runtime_dir: PathBuf,
     log_lines: Arc<RwLock<Vec<String>>>,
 }
@@ -51,6 +52,7 @@ impl ProxyEngine {
         let _ = std::fs::create_dir_all(&runtime_dir);
         Self {
             child: Arc::new(Mutex::new(None)),
+            owned_pid: Arc::new(Mutex::new(None)),
             runtime_dir,
             log_lines: Arc::new(RwLock::new(Vec::new())),
         }
@@ -225,7 +227,7 @@ impl ProxyEngine {
         let cfg_path = self.config_path();
         std::fs::write(&cfg_path, serde_json::to_vec_pretty(&doc)?)?;
 
-        kill_orphan_singbox();
+        self.stop_owned_leftover().await;
 
         let mut cmd = Command::new(&exe);
         cmd.arg("run")
@@ -268,6 +270,11 @@ impl ProxyEngine {
             });
         }
 
+        let pid = child.id();
+        *self.owned_pid.lock().await = pid;
+        if let Some(pid) = pid {
+            let _ = std::fs::write(self.pid_path(), pid.to_string());
+        }
         *self.child.lock().await = Some(child);
         tokio::time::sleep(std::time::Duration::from_millis(800)).await;
         let st = self.status().await;
@@ -282,12 +289,40 @@ impl ProxyEngine {
 
     pub async fn stop(&self) -> Result<(), EngineError> {
         let mut guard = self.child.lock().await;
+        let owned = *self.owned_pid.lock().await;
         if let Some(mut child) = guard.take() {
+            let pid = child.id().or(owned);
             let _ = child.kill().await;
             let _ = child.wait().await;
+            if let Some(pid) = pid {
+                stop_owned_pid(pid, &self.executable_path());
+            }
+        } else if let Some(pid) = owned {
+            stop_owned_pid(pid, &self.executable_path());
         }
-        kill_orphan_singbox();
+        *self.owned_pid.lock().await = None;
+        let _ = std::fs::remove_file(self.pid_path());
         Ok(())
+    }
+
+    fn pid_path(&self) -> PathBuf {
+        self.runtime_dir.join("engine.pid")
+    }
+
+    async fn stop_owned_leftover(&self) {
+        let Ok(text) = std::fs::read_to_string(self.pid_path()) else {
+            return;
+        };
+        let Ok(pid) = text.trim().parse::<u32>() else {
+            let _ = std::fs::remove_file(self.pid_path());
+            return;
+        };
+        let current = *self.owned_pid.lock().await;
+        if current == Some(pid) {
+            return;
+        }
+        stop_owned_pid(pid, &self.executable_path());
+        let _ = std::fs::remove_file(self.pid_path());
     }
 
     pub async fn recent_logs(&self, n: usize) -> Vec<String> {
@@ -320,21 +355,115 @@ fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(), EngineError> {
     Ok(())
 }
 
-fn kill_orphan_singbox() {
+/// Stop one process previously started by this engine, and only when its image path matches.
+fn stop_owned_pid(pid: u32, expected_exe: &Path) {
+    if pid == 0 || pid == std::process::id() {
+        return;
+    }
+    let Some(actual) = process_image_path(pid) else {
+        return;
+    };
+    if !same_executable(&actual, expected_exe) {
+        return;
+    }
     #[cfg(windows)]
     {
         let _ = std::process::Command::new("taskkill")
-            .args(["/F", "/IM", "sing-box.exe"])
+            .args(["/F", "/PID", &pid.to_string()])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
     }
     #[cfg(not(windows))]
     {
-        let _ = std::process::Command::new("pkill")
-            .args(["-f", "sing-box"])
+        let _ = std::process::Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
+    }
+}
+
+fn same_executable(actual: &Path, expected: &Path) -> bool {
+    let actual = std::fs::canonicalize(actual).unwrap_or_else(|_| actual.to_path_buf());
+    let expected = std::fs::canonicalize(expected).unwrap_or_else(|_| expected.to_path_buf());
+    if cfg!(windows) {
+        actual
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&expected.to_string_lossy())
+    } else {
+        actual == expected
+    }
+}
+
+fn process_image_path(pid: u32) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        process_image_path_windows(pid)
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+    }
+}
+
+#[cfg(windows)]
+fn process_image_path_windows(pid: u32) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
+        fn QueryFullProcessImageNameW(
+            process: *mut std::ffi::c_void,
+            flags: u32,
+            name: *mut u16,
+            size: *mut u32,
+        ) -> i32;
+        fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+    }
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut buf = vec![0u16; 1024];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut size);
+        CloseHandle(handle);
+        if ok == 0 || size == 0 {
+            return None;
+        }
+        let os = std::ffi::OsString::from_wide(&buf[..size as usize]);
+        Some(PathBuf::from(os))
+    }
+}
+
+#[cfg(test)]
+mod process_tests {
+    use super::*;
+
+    #[test]
+    fn unrelated_process_is_not_stopped() {
+        let mut child = std::process::Command::new(if cfg!(windows) { "cmd" } else { "sleep" })
+            .args(if cfg!(windows) {
+                vec!["/C", "ping -n 20 127.0.0.1 >NUL"]
+            } else {
+                vec!["20"]
+            })
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn helper process");
+        let pid = child.id();
+        stop_owned_pid(pid, Path::new(if cfg!(windows) {
+            r"C:\definitely-not-this-engine\sing-box.exe"
+        } else {
+            "/definitely-not-this-engine/sing-box"
+        }));
+        let still = child.try_wait().expect("wait status");
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(still.is_none(), "helper process {pid} must survive a mismatched image check");
     }
 }
