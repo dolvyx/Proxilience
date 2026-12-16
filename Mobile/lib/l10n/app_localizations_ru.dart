@@ -33,6 +33,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get hintPaste => 'Вставьте proxy / WireGuard / URI';
 
   @override
+  String get navProfiles => 'Профили';
+
+  @override
   String get navProxy => 'Прокси';
 
   @override
@@ -40,6 +43,28 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get navSettings => 'Настройки';
+
+  @override
+  String get profileHint =>
+      'Сначала выберите или создайте профиль. Настройки туннеля относятся к нему.';
+
+  @override
+  String get profileAdd => 'Новый профиль';
+
+  @override
+  String get profileSelect => 'Выбрать';
+
+  @override
+  String get profileActive => 'Активный';
+
+  @override
+  String get profileTunnelFor => 'Туннель для';
+
+  @override
+  String get profileNeedSelect => 'Выберите профиль перед настройкой туннеля.';
+
+  @override
+  String get profileAllTraffic => 'Весь трафик через прокси';
 
   @override
   String get androidVpnStub => 'Android VpnService канал готов (libbox позже)';

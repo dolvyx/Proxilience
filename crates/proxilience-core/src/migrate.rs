@@ -43,35 +43,29 @@ fn migrate_legacy_value(v: &Value) -> Result<AppConfig, String> {
                 .map(str::to_string)
                 .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
             let proxy = p.get("proxy").map(map_proxy).unwrap_or_default();
-            cfg.profiles.push(ProxyProfile { id, name, proxy });
+            let mut profile = ProxyProfile::new(name, proxy);
+            profile.id = id;
+            if let Some(arr) = p.get("rules").and_then(|x| x.as_array()) {
+                profile.rules = map_rules(arr);
+            }
+            if let Some(arr) = p.get("bypassHosts").and_then(|x| x.as_array()) {
+                profile.bypass_hosts = arr
+                    .iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect();
+            }
+            profile.proxy_all_traffic = p
+                .get("proxyAllTraffic")
+                .and_then(|x| x.as_bool())
+                .unwrap_or(false);
+            cfg.profiles.push(profile);
         }
     }
     if let Some(id) = v.get("activeProfileId").and_then(|x| x.as_str()) {
         cfg.active_profile_id = Some(id.to_string());
     }
     if let Some(arr) = v.get("rules").and_then(|x| x.as_array()) {
-        cfg.rules = arr
-            .iter()
-            .filter_map(|r| {
-                let path = r.get("path")?.as_str()?.to_string();
-                let kind = match r.get("kind").and_then(|x| x.as_str()).unwrap_or("executable") {
-                    "folder" | "Folder" => RuleKind::Folder,
-                    _ => RuleKind::Executable,
-                };
-                let enabled = r.get("enabled").and_then(|x| x.as_bool()).unwrap_or(true);
-                let id = r
-                    .get("id")
-                    .and_then(|x| x.as_str())
-                    .map(str::to_string)
-                    .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
-                Some(ProxyRule {
-                    id,
-                    kind,
-                    path,
-                    enabled,
-                })
-            })
-            .collect();
+        cfg.rules = map_rules(arr);
     }
     if let Some(arr) = v.get("bypassHosts").and_then(|x| x.as_array()) {
         cfg.bypass_hosts = arr
@@ -121,6 +115,30 @@ fn migrate_legacy_value(v: &Value) -> Result<AppConfig, String> {
         .to_string();
     cfg.ensure_defaults();
     Ok(cfg)
+}
+
+fn map_rules(arr: &[Value]) -> Vec<ProxyRule> {
+    arr.iter()
+        .filter_map(|r| {
+            let path = r.get("path")?.as_str()?.to_string();
+            let kind = match r.get("kind").and_then(|x| x.as_str()).unwrap_or("executable") {
+                "folder" | "Folder" => RuleKind::Folder,
+                _ => RuleKind::Executable,
+            };
+            let enabled = r.get("enabled").and_then(|x| x.as_bool()).unwrap_or(true);
+            let id = r
+                .get("id")
+                .and_then(|x| x.as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+            Some(ProxyRule {
+                id,
+                kind,
+                path,
+                enabled,
+            })
+        })
+        .collect()
 }
 
 fn map_proxy(v: &Value) -> ProxySettings {
@@ -188,6 +206,32 @@ mod tests {
         assert!(cfg.start_with_os);
         assert_eq!(cfg.ui_language, "ru");
         assert_eq!(cfg.schema_version, CONFIG_SCHEMA_VERSION);
+        let active = cfg.active_profile().expect("active profile");
+        assert!(active.proxy_all_traffic);
+        assert_eq!(active.proxy.host, "10.0.0.1");
+    }
+
+    #[test]
+    fn v2_global_tunnel_promotes_into_active_profile() {
+        let json = r#"{
+            "schemaVersion": 2,
+            "proxy": { "protocol": "socks5", "host": "1.2.3.4", "port": 1080 },
+            "profiles": [{
+                "id": "p1",
+                "name": "Work",
+                "proxy": { "protocol": "socks5", "host": "1.2.3.4", "port": 1080 }
+            }],
+            "activeProfileId": "p1",
+            "rules": [{ "id": "r1", "kind": "executable", "path": "chrome.exe", "enabled": true }],
+            "bypassHosts": ["localhost"],
+            "proxyAllTraffic": false
+        }"#;
+        let cfg = load_or_migrate(json).unwrap();
+        let active = cfg.active_profile().unwrap();
+        assert_eq!(active.rules.len(), 1);
+        assert_eq!(active.bypass_hosts, vec!["localhost".to_string()]);
+        assert!(!active.proxy_all_traffic);
+        assert_eq!(cfg.rules.len(), 1);
     }
 
     #[test]

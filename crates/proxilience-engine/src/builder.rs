@@ -2,7 +2,12 @@ use proxilience_core::{AppConfig, ProxyProtocol, ProxySettings, RuleKind};
 use serde_json::{json, Value};
 
 /// Build sing-box JSON config from Proxilience app config.
+/// Resolves the active profile's proxy + tunnel settings before generating JSON.
 pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
+    let mut cfg = config.clone();
+    cfg.prepare_runtime();
+    let config = &cfg;
+
     validate_proxy(&config.proxy)?;
 
     let enabled_rules: Vec<_> = config

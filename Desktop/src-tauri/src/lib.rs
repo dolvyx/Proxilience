@@ -24,6 +24,7 @@ fn save_app_config(cfg: AppConfig, state: tauri::State<'_, AppState>) -> Result<
     let mut guard = state.config.lock().map_err(|e| e.to_string())?;
     *guard = cfg;
     guard.ensure_defaults();
+    guard.sync_active_from_root();
     save_config(&guard).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -54,7 +55,11 @@ fn paste_as_profile(text: String, state: tauri::State<'_, AppState>) -> Result<S
 
 #[tauri::command]
 async fn engine_start(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
+    let mut cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
+    cfg.prepare_runtime();
+    if cfg.active_profile().is_none() {
+        return Err("select a profile before starting the tunnel".into());
+    }
     state
         .engine
         .start(&cfg)
@@ -234,8 +239,67 @@ fn set_active_profile(id: String, state: tauri::State<'_, AppState>) -> Result<(
     if !guard.profiles.iter().any(|p| p.id == id) {
         return Err("profile not found".into());
     }
+    // Persist any pending root edits onto the previous active profile first.
+    guard.sync_active_from_root();
     guard.active_profile_id = Some(id);
-    guard.sync_proxy_from_active();
+    guard.sync_from_active();
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn create_profile(name: Option<String>, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    guard.sync_active_from_root();
+    let label = name
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| format!("Profile {}", guard.profiles.len() + 1));
+    let profile = ProxyProfile::new(label.clone(), ProxySettings::default());
+    let id = profile.id.clone();
+    guard.profiles.push(profile);
+    guard.active_profile_id = Some(id.clone());
+    guard.sync_from_active();
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn rename_profile(
+    id: String,
+    name: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("profile name is required".into());
+    }
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    let profile = guard
+        .profiles
+        .iter_mut()
+        .find(|p| p.id == id)
+        .ok_or_else(|| "profile not found".to_string())?;
+    profile.name = name;
+    save_config(&guard).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn delete_profile(id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    if guard.profiles.len() <= 1 {
+        return Err("at least one profile is required".into());
+    }
+    if !guard.profiles.iter().any(|p| p.id == id) {
+        return Err("profile not found".into());
+    }
+    guard.sync_active_from_root();
+    guard.profiles.retain(|p| p.id != id);
+    if guard.active_profile_id.as_deref() == Some(id.as_str()) {
+        guard.active_profile_id = guard.profiles.first().map(|p| p.id.clone());
+    }
+    guard.sync_from_active();
     save_config(&guard).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -252,7 +316,11 @@ fn add_rule(
     };
     let rule = ProxyRule::new(rule_kind, path);
     let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    if guard.active_profile_id.is_none() {
+        return Err("select a profile first".into());
+    }
     guard.rules.push(rule.clone());
+    guard.sync_active_from_root();
     save_config(&guard).map_err(|e| e.to_string())?;
     Ok(rule)
 }
@@ -261,6 +329,7 @@ fn add_rule(
 fn remove_rule(id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let mut guard = state.config.lock().map_err(|e| e.to_string())?;
     guard.rules.retain(|r| r.id != id);
+    guard.sync_active_from_root();
     save_config(&guard).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -274,22 +343,27 @@ fn toggle_rule(id: String, enabled: bool, state: tauri::State<'_, AppState>) -> 
         .find(|r| r.id == id)
         .ok_or_else(|| "rule not found".to_string())?;
     rule.enabled = enabled;
+    guard.sync_active_from_root();
     save_config(&guard).map_err(|e| e.to_string())?;
     Ok(())
 }
 
 #[tauri::command]
 fn traffic_hint(state: tauri::State<'_, AppState>) -> Result<String, String> {
-    let cfg = state.config.lock().map_err(|e| e.to_string())?;
+    let mut cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
+    cfg.prepare_runtime();
+    if cfg.active_profile_id.is_none() || cfg.profiles.is_empty() {
+        return Ok("Create or select a profile first".into());
+    }
     if !elevation::is_elevated() {
         return Ok("Need administrator / elevated start for TUN".into());
     }
     if cfg.proxy.host.is_empty() && cfg.proxy.wg_private_key.is_empty() {
-        return Ok("Paste or set proxy endpoint first".into());
+        return Ok("Configure tunnel on the selected profile".into());
     }
     let rules = cfg.rules.iter().filter(|r| r.enabled).count();
     if !cfg.proxy_all_traffic && rules == 0 {
-        return Ok("Add rules or enable all traffic".into());
+        return Ok("Add rules or enable all traffic on this profile".into());
     }
     Ok("Ready — press Start".into())
 }
@@ -420,6 +494,9 @@ pub fn run() {
             import_clipboard,
             paste_as_profile,
             set_active_profile,
+            create_profile,
+            rename_profile,
+            delete_profile,
             add_rule,
             remove_rule,
             toggle_rule,

@@ -1,4 +1,4 @@
-//! Proxilience shared core — config schema v2, profiles, import.
+//! Proxilience shared core — config schema v2+, profile-scoped tunnel, import.
 
 pub mod config;
 pub mod import;
