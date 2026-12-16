@@ -9,9 +9,17 @@
   "actionStop": "Stop",
   "actionPaste": "Paste config",
   "hintPaste": "Paste proxy / WireGuard / URI",
+  "navProfiles": "Profiles",
   "navProxy": "Proxy",
   "navRules": "Rules",
   "navSettings": "Settings",
+  "profileHint": "Select or create a profile first. Tunnel settings belong to that profile.",
+  "profileAdd": "New profile",
+  "profileSelect": "Select",
+  "profileActive": "Active",
+  "profileTunnelFor": "Tunnel for",
+  "profileNeedSelect": "Select a profile before configuring the tunnel.",
+  "profileAllTraffic": "All traffic through proxy",
   "androidVpnStub": "Android VpnService channel ready (libbox TBD)",
   "iosNeStub": "iOS Network Extension stub (signing required)"
 }

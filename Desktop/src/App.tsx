@@ -28,13 +28,22 @@ type ProxySettings = {
   tlsEnabled: boolean;
 };
 
+type Profile = {
+  id: string;
+  name: string;
+  proxy?: ProxySettings;
+  rules?: { id: string; path: string; enabled: boolean; kind: string }[];
+  bypassHosts?: string[];
+  proxyAllTraffic?: boolean;
+};
+
 type AppConfig = {
   proxy: ProxySettings;
   proxyAllTraffic: boolean;
   startWithOs: boolean;
   startElevated: boolean;
   uiTheme: string;
-  profiles: { id: string; name: string }[];
+  profiles: Profile[];
   activeProfileId?: string | null;
   rules: { id: string; path: string; enabled: boolean; kind: string }[];
   bypassHosts: string[];
@@ -80,9 +89,9 @@ function blankProxy(protocol: string, current?: ProxySettings): ProxySettings {
 }
 
 export default function App() {
-  const [section, setSection] = createSignal<"proxy" | "rules" | "bypass" | "log" | "settings">(
-    "proxy",
-  );
+  const [section, setSection] = createSignal<
+    "profiles" | "proxy" | "rules" | "bypass" | "log" | "settings"
+  >("profiles");
   const [config, setConfig] = createSignal<AppConfig | null>(null);
   const [running, setRunning] = createSignal(false);
   const [logs, setLogs] = createSignal<string[]>([]);
@@ -94,6 +103,7 @@ export default function App() {
   const [chosenType, setChosenType] = createSignal<string | null>(null);
   const [draft, setDraft] = createSignal<ProxySettings | null>(null);
   const [systemTheme, setSystemTheme] = createSignal("dark");
+  const [renameDraft, setRenameDraft] = createSignal("");
   const [, setTick] = createSignal(0);
 
   function applyTheme(cfg: AppConfig | null, system: string) {
@@ -106,6 +116,9 @@ export default function App() {
     const cfg = await invoke<AppConfig>("get_config");
     setConfig(cfg);
     setLang(cfg.uiLanguage || "en");
+    const activeName =
+      cfg.profiles.find((p) => p.id === cfg.activeProfileId)?.name ?? "";
+    if (activeName) setRenameDraft(activeName);
     const system = await invoke<string>("system_theme");
     setSystemTheme(system);
     applyTheme(cfg, system);
@@ -156,8 +169,53 @@ export default function App() {
 
   async function selectProfile(id: string) {
     await invoke("set_active_profile", { id });
+    setStatusMsg(t("app.profile.active"));
+    setSection("proxy");
+    refresh();
+  }
+
+  async function addProfile() {
+    const id = await invoke<string>("create_profile", { name: null });
+    setStatusMsg(t("app.profile.add"));
+    setSection("proxy");
+    await refresh();
+    const cfg = config();
+    const name = cfg?.profiles.find((p) => p.id === id)?.name ?? "";
+    setRenameDraft(name);
+  }
+
+  async function renameActive() {
+    const cfg = config();
+    const id = cfg?.activeProfileId;
+    const name = renameDraft().trim();
+    if (!id || !name) return;
+    await invoke("rename_profile", { id, name });
     setStatusMsg(t("app.saved"));
     refresh();
+  }
+
+  async function deleteActive() {
+    const id = config()?.activeProfileId;
+    if (!id) return;
+    try {
+      await invoke("delete_profile", { id });
+      setStatusMsg(t("app.profile.remove"));
+      setSection("profiles");
+      refresh();
+    } catch (e) {
+      setStatusMsg(String(e));
+    }
+  }
+
+  function activeProfileName() {
+    const cfg = config();
+    if (!cfg?.activeProfileId) return "";
+    return cfg.profiles.find((p) => p.id === cfg.activeProfileId)?.name ?? "";
+  }
+
+  function hasActiveProfile() {
+    const cfg = config();
+    return Boolean(cfg?.activeProfileId && cfg.profiles.some((p) => p.id === cfg.activeProfileId));
   }
 
   function openEditor(protocol: string) {
@@ -237,14 +295,17 @@ export default function App() {
           </svg>
           <div>
             <div class="title">Proxilience</div>
-            <div class="sub">4.1.0 — {hint()}</div>
+            <div class="sub">
+              4.1.0 — {activeProfileName() ? `${activeProfileName()} · ` : ""}
+              {hint()}
+            </div>
           </div>
         </div>
         <div class="actions">
           <span class={"pill " + (running() ? "on" : "off")}>
             {running() ? t("app.status.running") : t("app.status.stop")}
           </span>
-          <button class="btn primary" disabled={running()} onClick={start}>
+          <button class="btn primary" disabled={running() || !hasActiveProfile()} onClick={start}>
             {t("app.start")}
           </button>
           <button class="btn danger" disabled={!running()} onClick={stop}>
@@ -257,20 +318,29 @@ export default function App() {
         <nav class="nav">
           <div class="nav-section">{t("app.nav.config")}</div>
           <button
+            class={section() === "profiles" ? "nav active" : "nav"}
+            onClick={() => setSection("profiles")}
+          >
+            {t("app.tab.profiles")}
+          </button>
+          <button
             class={section() === "proxy" ? "nav active" : "nav"}
             onClick={() => setSection("proxy")}
+            disabled={!hasActiveProfile()}
           >
             {t("app.tab.proxy")}
           </button>
           <button
             class={section() === "rules" ? "nav active" : "nav"}
             onClick={() => setSection("rules")}
+            disabled={!hasActiveProfile()}
           >
             {t("app.tab.rules")}
           </button>
           <button
             class={section() === "bypass" ? "nav active" : "nav"}
             onClick={() => setSection("bypass")}
+            disabled={!hasActiveProfile()}
           >
             {t("app.tab.bypass")}
           </button>
@@ -292,9 +362,65 @@ export default function App() {
             <div class="banner">{statusMsg()}</div>
           </Show>
 
-          <Show when={section() === "proxy" && cfg()}>
+          <Show when={section() === "profiles" && cfg()}>
             <div class="card">
-              <h2>{t("app.tab.proxy")}</h2>
+              <h2>{t("app.tab.profiles")}</h2>
+              <p class="muted">{t("app.profile.hint")}</p>
+              <div class="row">
+                <button class="btn primary" onClick={addProfile}>
+                  {t("app.profile.add")}
+                </button>
+              </div>
+              <ul class="list">
+                <For each={cfg()!.profiles}>
+                  {(p) => (
+                    <li class="rule">
+                      <div>
+                        <strong>{p.name}</strong>
+                        <div class="mono muted">
+                          {p.id === cfg()!.activeProfileId ? t("app.profile.active") : p.id.slice(0, 8)}
+                        </div>
+                      </div>
+                      <button
+                        class={p.id === cfg()!.activeProfileId ? "btn primary" : "btn"}
+                        onClick={() => selectProfile(p.id)}
+                      >
+                        {p.id === cfg()!.activeProfileId ? t("app.profile.tunnelFor") : t("app.profile.select")}
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+              <Show when={hasActiveProfile()}>
+                <label class="field">
+                  {t("app.profile.rename")}
+                  <div class="row">
+                    <input
+                      class="input grow"
+                      value={renameDraft() || activeProfileName()}
+                      onFocus={() => setRenameDraft(activeProfileName())}
+                      onInput={(e) => setRenameDraft(e.currentTarget.value)}
+                    />
+                    <button class="btn" onClick={renameActive}>
+                      {t("app.saved")}
+                    </button>
+                    <button class="btn ghost" onClick={deleteActive}>
+                      {t("app.profile.remove")}
+                    </button>
+                  </div>
+                </label>
+              </Show>
+            </div>
+          </Show>
+
+          <Show when={section() === "proxy" && cfg() && hasActiveProfile()}>
+            <div class="card">
+              <h2>
+                {t("app.tab.proxy")} · {activeProfileName()}
+              </h2>
+              <p class="muted">
+                {t("app.profile.tunnelFor")} <strong>{activeProfileName()}</strong>
+              </p>
               <p class="mono">
                 {cfg()!.proxy.protocol} {cfg()!.proxy.host || "—"}:{cfg()!.proxy.port}
                 {cfg()!.proxy.username ? ` · ${cfg()!.proxy.username}` : ""}
@@ -316,25 +442,15 @@ export default function App() {
                   )}
                 </For>
               </div>
-              <label class="field">
-                {t("app.profile")}
-                <select
-                  class="input"
-                  value={cfg()!.activeProfileId ?? ""}
-                  onChange={(e) => selectProfile(e.currentTarget.value)}
-                >
-                  <For each={cfg()!.profiles}>
-                    {(p) => <option value={p.id}>{p.name}</option>}
-                  </For>
-                </select>
-              </label>
               <label class="check">
                 <input
                   type="checkbox"
                   checked={cfg()!.proxyAllTraffic}
-                  onChange={(e) =>
-                    setConfig({ ...cfg()!, proxyAllTraffic: e.currentTarget.checked })
-                  }
+                  onChange={async (e) => {
+                    const next = { ...cfg()!, proxyAllTraffic: e.currentTarget.checked };
+                    setConfig(next);
+                    await save(next);
+                  }}
                 />
                 {t("app.allTraffic")}
               </label>
@@ -358,9 +474,21 @@ export default function App() {
             </div>
           </Show>
 
-          <Show when={section() === "rules" && cfg()}>
+          <Show when={(section() === "proxy" || section() === "rules" || section() === "bypass") && cfg() && !hasActiveProfile()}>
             <div class="card">
-              <h2>{t("app.tab.rules")}</h2>
+              <h2>{t("app.tab.profiles")}</h2>
+              <p class="muted">{t("app.profile.needSelect")}</p>
+              <button class="btn primary" onClick={() => setSection("profiles")}>
+                {t("app.tab.profiles")}
+              </button>
+            </div>
+          </Show>
+
+          <Show when={section() === "rules" && cfg() && hasActiveProfile()}>
+            <div class="card">
+              <h2>
+                {t("app.tab.rules")} · {activeProfileName()}
+              </h2>
               <div class="row">
                 <button class="btn primary" onClick={() => addPicked("executable")}>
                   {t("rules.pickExe")}
@@ -414,11 +542,34 @@ export default function App() {
             </div>
           </Show>
 
-          <Show when={section() === "bypass" && cfg()}>
+          <Show when={section() === "bypass" && cfg() && hasActiveProfile()}>
             <div class="card">
-              <h2>{t("app.tab.bypass")}</h2>
+              <h2>
+                {t("app.tab.bypass")} · {activeProfileName()}
+              </h2>
+              <p class="muted">
+                {t("app.profile.tunnelFor")} <strong>{activeProfileName()}</strong>
+              </p>
               <ul class="list">
-                <For each={cfg()!.bypassHosts}>{(h) => <li class="mono">{h}</li>}</For>
+                <For each={cfg()!.bypassHosts}>
+                  {(h) => (
+                    <li class="rule">
+                      <span class="mono">{h}</span>
+                      <button
+                        class="btn ghost"
+                        onClick={async () => {
+                          const next = {
+                            ...cfg()!,
+                            bypassHosts: cfg()!.bypassHosts.filter((x) => x !== h),
+                          };
+                          await save(next);
+                        }}
+                      >
+                        {t("rules.remove")}
+                      </button>
+                    </li>
+                  )}
+                </For>
               </ul>
               <div class="row">
                 <input

@@ -128,6 +128,15 @@ pub struct ProxyProfile {
     pub id: String,
     pub name: String,
     pub proxy: ProxySettings,
+    /// Process/folder routing for this profile (used when not proxying all traffic).
+    #[serde(default)]
+    pub rules: Vec<ProxyRule>,
+    /// Domains / CIDRs that stay direct for this profile.
+    #[serde(default)]
+    pub bypass_hosts: Vec<BypassEntry>,
+    /// When true, all traffic uses the proxy; otherwise only matching rules.
+    #[serde(default)]
+    pub proxy_all_traffic: bool,
 }
 
 impl ProxyProfile {
@@ -136,7 +145,14 @@ impl ProxyProfile {
             id: Uuid::new_v4().simple().to_string(),
             name: name.into(),
             proxy,
+            rules: Vec::new(),
+            bypass_hosts: Vec::new(),
+            proxy_all_traffic: false,
         }
+    }
+
+    pub fn has_tunnel_settings(&self) -> bool {
+        self.proxy_all_traffic || !self.rules.is_empty() || !self.bypass_hosts.is_empty()
     }
 }
 
@@ -252,31 +268,95 @@ impl Default for AppConfig {
 impl AppConfig {
     pub fn ensure_defaults(&mut self) {
         if self.profiles.is_empty() {
-            let p = ProxyProfile::new("Default", self.proxy.clone());
+            let mut p = ProxyProfile::new("Default", self.proxy.clone());
+            p.rules = self.rules.clone();
+            p.bypass_hosts = self.bypass_hosts.clone();
+            p.proxy_all_traffic = self.proxy_all_traffic;
             self.active_profile_id = Some(p.id.clone());
             self.profiles.push(p);
         }
-        if self.active_profile_id.is_none() {
+        if self.active_profile_id.is_none()
+            || !self
+                .profiles
+                .iter()
+                .any(|p| Some(&p.id) == self.active_profile_id.as_ref())
+        {
             self.active_profile_id = self.profiles.first().map(|p| p.id.clone());
         }
+        // Legacy globals → profiles first, then push any live root edits onto the
+        // active profile, then re-project mirrors so runtime always matches active.
+        self.promote_global_tunnel_into_profiles();
+        self.sync_active_from_root();
+        self.sync_from_active();
         self.schema_version = CONFIG_SCHEMA_VERSION;
         self.app_version = crate::APP_VERSION.into();
     }
 
-    pub fn sync_proxy_from_active(&mut self) {
-        if let Some(id) = &self.active_profile_id {
-            if let Some(p) = self.profiles.iter().find(|p| &p.id == id) {
-                self.proxy = p.proxy.clone();
-            }
+    /// Lift legacy root-level tunnel settings into profiles that do not yet own them.
+    pub fn promote_global_tunnel_into_profiles(&mut self) {
+        let any_profile_has_tunnel = self.profiles.iter().any(ProxyProfile::has_tunnel_settings);
+        let root_has_tunnel =
+            self.proxy_all_traffic || !self.rules.is_empty() || !self.bypass_hosts.is_empty();
+        if any_profile_has_tunnel || !root_has_tunnel {
+            return;
+        }
+        for profile in &mut self.profiles {
+            profile.rules = self.rules.clone();
+            profile.bypass_hosts = self.bypass_hosts.clone();
+            profile.proxy_all_traffic = self.proxy_all_traffic;
         }
     }
 
-    pub fn sync_active_from_proxy(&mut self) {
-        if let Some(id) = &self.active_profile_id {
-            if let Some(p) = self.profiles.iter_mut().find(|p| p.id == *id) {
-                p.proxy = self.proxy.clone();
-            }
+    /// Project the active profile's proxy + tunnel settings onto the root mirrors.
+    pub fn sync_from_active(&mut self) {
+        let Some(id) = self.active_profile_id.clone() else {
+            return;
+        };
+        let Some(profile) = self.profiles.iter().find(|p| p.id == id).cloned() else {
+            return;
+        };
+        self.proxy = profile.proxy;
+        self.rules = profile.rules;
+        self.bypass_hosts = profile.bypass_hosts;
+        self.proxy_all_traffic = profile.proxy_all_traffic;
+    }
+
+    /// Write root mirrors back onto the active profile.
+    pub fn sync_active_from_root(&mut self) {
+        let Some(id) = self.active_profile_id.clone() else {
+            return;
+        };
+        if let Some(profile) = self.profiles.iter_mut().find(|p| p.id == id) {
+            profile.proxy = self.proxy.clone();
+            profile.rules = self.rules.clone();
+            profile.bypass_hosts = self.bypass_hosts.clone();
+            profile.proxy_all_traffic = self.proxy_all_traffic;
         }
+    }
+
+    /// Backward-compatible alias used by desktop IPC.
+    pub fn sync_proxy_from_active(&mut self) {
+        self.sync_from_active();
+    }
+
+    /// Backward-compatible alias used by desktop IPC.
+    pub fn sync_active_from_proxy(&mut self) {
+        self.sync_active_from_root();
+    }
+
+    pub fn active_profile(&self) -> Option<&ProxyProfile> {
+        let id = self.active_profile_id.as_ref()?;
+        self.profiles.iter().find(|p| &p.id == id)
+    }
+
+    pub fn active_profile_mut(&mut self) -> Option<&mut ProxyProfile> {
+        let id = self.active_profile_id.clone()?;
+        self.profiles.iter_mut().find(|p| p.id == id)
+    }
+
+    /// Ensure runtime mirrors match the active profile before engine start / config build.
+    pub fn prepare_runtime(&mut self) {
+        self.ensure_defaults();
     }
 
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {

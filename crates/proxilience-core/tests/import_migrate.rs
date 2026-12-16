@@ -40,6 +40,10 @@ fn migrate_legacy_1_6_json() {
     assert_eq!(cfg.ui_language, "ru");
     assert_eq!(cfg.rules.len(), 1);
     assert_eq!(cfg.bypass_hosts, vec!["localhost".to_string()]);
+    let active = cfg.active_profile().expect("active profile");
+    assert_eq!(active.rules.len(), 1);
+    assert_eq!(active.bypass_hosts, vec!["localhost".to_string()]);
+    assert!(active.proxy_all_traffic);
 }
 
 #[test]

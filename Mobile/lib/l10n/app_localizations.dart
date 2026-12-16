@@ -143,6 +143,12 @@ abstract class AppLocalizations {
   /// **'Paste proxy / WireGuard / URI'**
   String get hintPaste;
 
+  /// No description provided for @navProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Profiles'**
+  String get navProfiles;
+
   /// No description provided for @navProxy.
   ///
   /// In en, this message translates to:
@@ -160,6 +166,27 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Settings'**
   String get navSettings;
+
+  /// No description provided for @profileHint.
+  String get profileHint;
+
+  /// No description provided for @profileAdd.
+  String get profileAdd;
+
+  /// No description provided for @profileSelect.
+  String get profileSelect;
+
+  /// No description provided for @profileActive.
+  String get profileActive;
+
+  /// No description provided for @profileTunnelFor.
+  String get profileTunnelFor;
+
+  /// No description provided for @profileNeedSelect.
+  String get profileNeedSelect;
+
+  /// No description provided for @profileAllTraffic.
+  String get profileAllTraffic;
 
   /// No description provided for @androidVpnStub.
   ///

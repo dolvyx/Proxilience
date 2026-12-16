@@ -8,9 +8,17 @@
   "actionStop": "Стоп",
   "actionPaste": "Вставить конфиг",
   "hintPaste": "Вставьте proxy / WireGuard / URI",
+  "navProfiles": "Профили",
   "navProxy": "Прокси",
   "navRules": "Правила",
   "navSettings": "Настройки",
+  "profileHint": "Сначала выберите или создайте профиль. Настройки туннеля относятся к нему.",
+  "profileAdd": "Новый профиль",
+  "profileSelect": "Выбрать",
+  "profileActive": "Активный",
+  "profileTunnelFor": "Туннель для",
+  "profileNeedSelect": "Выберите профиль перед настройкой туннеля.",
+  "profileAllTraffic": "Весь трафик через прокси",
   "androidVpnStub": "Android VpnService канал готов (libbox позже)",
   "iosNeStub": "iOS Network Extension stub (нужна подпись)"
 }
