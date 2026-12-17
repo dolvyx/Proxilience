@@ -25,13 +25,16 @@ class ProxilienceApp extends StatelessWidget {
 
   ThemeData _theme(Brightness brightness) {
     final dark = brightness == Brightness.dark;
+    final seed = dark ? const Color(0xFF3DCB8A) : const Color(0xFF127A52);
     return ThemeData(
       brightness: brightness,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF1F8A58),
+        seedColor: seed,
         brightness: brightness,
       ),
-      scaffoldBackgroundColor: dark ? const Color(0xFF0C0E12) : const Color(0xFFF4F5F7),
+      scaffoldBackgroundColor: dark ? const Color(0xFF080B10) : const Color(0xFFE9EEF5),
+      cardColor: dark ? const Color(0xFF12161E) : const Color(0xFFF7F9FC),
+      dividerColor: dark ? const Color(0x382A3848) : const Color(0x1F283750),
       useMaterial3: true,
     );
   }
