@@ -110,6 +110,11 @@ export default function App() {
     const mode = cfg?.uiTheme || "system";
     const resolved = mode === "system" ? system : mode;
     document.documentElement.dataset.theme = resolved === "light" ? "light" : "dark";
+    try {
+      localStorage.setItem("proxilience.uiTheme", mode);
+    } catch {
+      /* ignore quota / private mode */
+    }
   }
 
   async function refresh() {
@@ -281,7 +286,8 @@ export default function App() {
   const themeLabel = () => {
     const mode = cfg()?.uiTheme || "system";
     const resolved = mode === "system" ? systemTheme() : mode;
-    return `${mode} · ${systemTheme()} · ${resolved}`;
+    if (mode === "system") return `system → ${resolved}`;
+    return `${mode} (system ${systemTheme()})`;
   };
 
   return (
@@ -323,6 +329,20 @@ export default function App() {
           >
             {t("app.tab.profiles")}
           </button>
+          <div class="nav-section">{t("app.nav.tunnel")}</div>
+          <Show
+            when={hasActiveProfile()}
+            fallback={
+              <div class="nav-profile">
+                <span>{t("app.profile.none")}</span>
+              </div>
+            }
+          >
+            <div class="nav-profile">
+              <strong>{activeProfileName()}</strong>
+              <span>{t("app.profile.activeBadge")}</span>
+            </div>
+          </Show>
           <button
             class={section() === "proxy" ? "nav active" : "nav"}
             onClick={() => setSection("proxy")}
@@ -363,57 +383,76 @@ export default function App() {
           </Show>
 
           <Show when={section() === "profiles" && cfg()}>
-            <div class="card">
-              <h2>{t("app.tab.profiles")}</h2>
-              <p class="muted">{t("app.profile.hint")}</p>
-              <div class="row">
-                <button class="btn primary" onClick={addProfile}>
-                  {t("app.profile.add")}
-                </button>
-              </div>
-              <ul class="list">
-                <For each={cfg()!.profiles}>
-                  {(p) => (
-                    <li class="rule">
-                      <div>
-                        <strong>{p.name}</strong>
-                        <div class="mono muted">
-                          {p.id === cfg()!.activeProfileId ? t("app.profile.active") : p.id.slice(0, 8)}
-                        </div>
-                      </div>
-                      <button
-                        class={p.id === cfg()!.activeProfileId ? "btn primary" : "btn"}
-                        onClick={() => selectProfile(p.id)}
-                      >
-                        {p.id === cfg()!.activeProfileId ? t("app.profile.tunnelFor") : t("app.profile.select")}
+            <div class="panel" data-section="profiles">
+              <div class="card">
+                <h2>{t("app.tab.profiles")}</h2>
+                <p class="muted">{t("app.profile.hint")}</p>
+                <div class="row">
+                  <button class="btn primary" onClick={addProfile}>
+                    {t("app.profile.add")}
+                  </button>
+                </div>
+                <Show
+                  when={cfg()!.profiles.length > 0}
+                  fallback={
+                    <div class="empty-state">
+                      <p class="muted">{t("app.profile.empty")}</p>
+                      <button class="btn primary" onClick={addProfile}>
+                        {t("app.profile.add")}
                       </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-              <Show when={hasActiveProfile()}>
-                <label class="field">
-                  {t("app.profile.rename")}
-                  <div class="row">
-                    <input
-                      class="input grow"
-                      value={renameDraft() || activeProfileName()}
-                      onFocus={() => setRenameDraft(activeProfileName())}
-                      onInput={(e) => setRenameDraft(e.currentTarget.value)}
-                    />
-                    <button class="btn" onClick={renameActive}>
-                      {t("app.saved")}
-                    </button>
-                    <button class="btn ghost" onClick={deleteActive}>
-                      {t("app.profile.remove")}
-                    </button>
-                  </div>
-                </label>
-              </Show>
+                    </div>
+                  }
+                >
+                  <ul class="list">
+                    <For each={cfg()!.profiles}>
+                      {(p) => (
+                        <li class={p.id === cfg()!.activeProfileId ? "profile-row active" : "profile-row"}>
+                          <div>
+                            <strong>{p.name}</strong>
+                            <div class="mono muted">
+                              {p.id === cfg()!.activeProfileId
+                                ? t("app.profile.activeBadge")
+                                : p.id.slice(0, 8)}
+                            </div>
+                          </div>
+                          <button
+                            class={p.id === cfg()!.activeProfileId ? "btn primary" : "btn"}
+                            onClick={() => selectProfile(p.id)}
+                          >
+                            {p.id === cfg()!.activeProfileId
+                              ? t("app.profile.configure")
+                              : t("app.profile.select")}
+                          </button>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+                <Show when={hasActiveProfile()}>
+                  <label class="field">
+                    {t("app.profile.rename")}
+                    <div class="row">
+                      <input
+                        class="input grow"
+                        value={renameDraft() || activeProfileName()}
+                        onFocus={() => setRenameDraft(activeProfileName())}
+                        onInput={(e) => setRenameDraft(e.currentTarget.value)}
+                      />
+                      <button class="btn" onClick={renameActive}>
+                        {t("app.saved")}
+                      </button>
+                      <button class="btn ghost" onClick={deleteActive}>
+                        {t("app.profile.remove")}
+                      </button>
+                    </div>
+                  </label>
+                </Show>
+              </div>
             </div>
           </Show>
 
           <Show when={section() === "proxy" && cfg() && hasActiveProfile()}>
+            <div class="panel" data-section="proxy">
             <div class="card">
               <h2>
                 {t("app.tab.proxy")} · {activeProfileName()}
@@ -472,19 +511,23 @@ export default function App() {
                 </button>
               </div>
             </div>
+            </div>
           </Show>
 
           <Show when={(section() === "proxy" || section() === "rules" || section() === "bypass") && cfg() && !hasActiveProfile()}>
-            <div class="card">
-              <h2>{t("app.tab.profiles")}</h2>
-              <p class="muted">{t("app.profile.needSelect")}</p>
-              <button class="btn primary" onClick={() => setSection("profiles")}>
-                {t("app.tab.profiles")}
-              </button>
+            <div class="panel" data-section="need-profile">
+              <div class="card">
+                <h2>{t("app.tab.profiles")}</h2>
+                <p class="muted">{t("app.profile.needSelect")}</p>
+                <button class="btn primary" onClick={() => setSection("profiles")}>
+                  {t("app.tab.profiles")}
+                </button>
+              </div>
             </div>
           </Show>
 
           <Show when={section() === "rules" && cfg() && hasActiveProfile()}>
+            <div class="panel" data-section="rules">
             <div class="card">
               <h2>
                 {t("app.tab.rules")} · {activeProfileName()}
@@ -540,9 +583,11 @@ export default function App() {
                 </button>
               </div>
             </div>
+            </div>
           </Show>
 
           <Show when={section() === "bypass" && cfg() && hasActiveProfile()}>
+            <div class="panel" data-section="bypass">
             <div class="card">
               <h2>
                 {t("app.tab.bypass")} · {activeProfileName()}
@@ -583,23 +628,27 @@ export default function App() {
                 </button>
               </div>
             </div>
+            </div>
           </Show>
 
           <Show when={section() === "log"}>
-            <div class="card log">
-              <div class="row">
-                <h2>{t("app.tab.log")}</h2>
-                <button class="btn ghost" onClick={exportDiag}>
-                  {t("app.log.export")}
-                </button>
+            <div class="panel" data-section="log">
+              <div class="card log">
+                <div class="row">
+                  <h2>{t("app.tab.log")}</h2>
+                  <button class="btn ghost" onClick={exportDiag}>
+                    {t("app.log.export")}
+                  </button>
+                </div>
+                <pre class="mono log-pre">
+                  <For each={logs()}>{(l) => <div>{l}</div>}</For>
+                </pre>
               </div>
-              <pre class="mono log-pre">
-                <For each={logs()}>{(l) => <div>{l}</div>}</For>
-              </pre>
             </div>
           </Show>
 
           <Show when={section() === "settings" && cfg()}>
+            <div class="panel" data-section="settings">
             <div class="card">
               <h2>{t("app.tab.settings")}</h2>
               <label class="check">
@@ -657,6 +706,7 @@ export default function App() {
                   <For each={languages}>{(l) => <option value={l.code}>{l.name}</option>}</For>
                 </select>
               </label>
+            </div>
             </div>
           </Show>
         </main>
