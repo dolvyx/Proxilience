@@ -1,20 +1,32 @@
 # Setup / iOS
 
-iOS packages are staged in `artifacts/` by `stage.sh`. Nothing is committed there.
+**Honest status for Proxilience 5.0.0:** iOS is a **stub**, not a shippable tunnel client.
 
-The Flutter iOS project stays in `Mobile/iOS`. This folder is the distribution drop for the signed package that project produces. Apple signing and the Network Extension entitlement are still required before an `.ipa` can be built.
+| Capability | Status |
+|------------|--------|
+| Flutter UI shell | Builds on macOS |
+| Unsigned `Runner.app` | Staged by CI / `build.sh` |
+| Distributable `.ipa` | **Not available** without Apple signing |
+| Network Extension / Packet Tunnel | **Not functional** — needs entitlement + provisioning |
+| libbox packet forward | **Not wired** in the stub provider |
 
-Expected artifacts:
+iOS packages are staged in `artifacts/` by `stage.sh`. Nothing is committed there. Platform source stays in `Mobile/iOS`.
 
-- `.ipa` from `Mobile/build/ios/ipa`
+## What you can build today
 
 ```bash
+# macOS + Xcode + Flutter only
 bash Setup/iOS/build.sh
 bash Setup/iOS/stage.sh
 ```
 
-An IPA needs macOS, Xcode, and Apple signing. Without a certificate the build stages an unsigned `Runner.app`. The Packages workflow runs that unsigned build on a macOS runner.
+Without a certificate the build stages an unsigned `Runner.app` (and optionally a zip). Packages CI runs that unsigned build on a macOS runner and uploads `setup-ios`.
 
-Packet Tunnel remains blocked without that signing setup. The unsigned app cannot install the Network Extension, and `PacketTunnelProvider` does not forward packets or start libbox. A device build needs the packet-tunnel-provider entitlement, matching provisioning profiles, and an Apple Developer team.
+## What still blocks a real iOS tunnel
 
-The script copies an IPA that a previous iOS archive already produced.
+1. Apple Developer team + matching provisioning profiles
+2. `packet-tunnel-provider` Network Extension entitlement
+3. `PacketTunnelProvider` that actually starts libbox and forwards packets (stub today)
+4. Signed IPA archive for device install
+
+Do not advertise an iOS App Store or TestFlight build for 5.0.0. Desktop (Win/macOS/Linux) and Android are the supported package paths.
