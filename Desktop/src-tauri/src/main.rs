@@ -1,3 +1,6 @@
+// Hide the extra console window on Windows for both debug and release GUI builds.
+#![windows_subsystem = "windows"]
+
 // Proxilience desktop — do not include in forced-proxy rules during dev.
 fn main() {
     let args: Vec<String> = std::env::args().collect();

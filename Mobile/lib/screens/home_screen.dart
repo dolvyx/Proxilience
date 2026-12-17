@@ -18,10 +18,14 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _paste = TextEditingController();
+  final _rename = TextEditingController();
+  final _bypass = TextEditingController();
   int _tab = 0;
+  int _editTab = 0;
   String _themeChoice = 'system';
   List<TunnelProfile> _profiles = [];
   String? _activeId;
+  String? _editingId;
 
   TunnelChannel get tunnel => TunnelChannel.instance;
 
@@ -31,6 +35,14 @@ class _HomeScreenState extends State<HomeScreen> {
       if (p.id == _activeId) return p;
     }
     return _profiles.first;
+  }
+
+  TunnelProfile? get _editing {
+    if (_editingId == null) return null;
+    for (final p in _profiles) {
+      if (p.id == _editingId) return p;
+    }
+    return null;
   }
 
   Future<void> _refresh() async {
@@ -59,6 +71,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _paste.dispose();
+    _rename.dispose();
+    _bypass.dispose();
     super.dispose();
   }
 
@@ -74,10 +88,29 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _selectProfile(TunnelProfile profile) async {
-    setState(() => _activeId = profile.id);
-    _paste.text = profile.link;
+    setState(() {
+      _activeId = profile.id;
+      _paste.text = profile.link;
+    });
     await _persist();
-    setState(() => _tab = 1);
+  }
+
+  Future<void> _openEdit(TunnelProfile profile) async {
+    setState(() {
+      _activeId = profile.id;
+      _editingId = profile.id;
+      _editTab = 0;
+      _paste.text = profile.link;
+      _rename.text = profile.name;
+    });
+    await _persist();
+  }
+
+  Future<void> _closeEdit() async {
+    setState(() {
+      _editingId = null;
+      _tab = 0;
+    });
   }
 
   Future<void> _addProfile() async {
@@ -89,48 +122,67 @@ class _HomeScreenState extends State<HomeScreen> {
       _profiles = [..._profiles, profile];
       _activeId = profile.id;
       _paste.text = '';
-      _tab = 1;
     });
     await _persist();
+    await _openEdit(profile);
   }
 
-  Future<void> _deleteActive() async {
-    if (_profiles.length <= 1 || _activeId == null) return;
-    final next = _profiles.where((p) => p.id != _activeId).toList();
+  Future<void> _deleteEditing() async {
+    final editing = _editing;
+    if (editing == null || _profiles.length <= 1) return;
+    final next = _profiles.where((p) => p.id != editing.id).toList();
     setState(() {
       _profiles = next;
       _activeId = next.first.id;
       _paste.text = next.first.link;
+      _editingId = null;
       _tab = 0;
     });
     await _persist();
   }
 
+  Future<void> _renameEditing() async {
+    final editing = _editing;
+    final name = _rename.text.trim();
+    if (editing == null || name.isEmpty) return;
+    setState(() => editing.name = name);
+    await _persist();
+  }
+
   Future<void> _openEditor(String type) async {
-    final active = _active;
-    if (active == null) {
-      setState(() => _tab = 0);
-      return;
-    }
+    final editing = _editing;
+    if (editing == null) return;
     final link = await showDialog<String>(
       context: context,
       builder: (context) => _ProxyDialog(type: type),
     );
     if (link == null || link.isEmpty) return;
-    active.link = link;
-    active.summary = type;
+    editing.link = link;
+    editing.summary = type;
     _paste.text = link;
     await _persist();
     setState(() {});
   }
 
-  Future<void> _savePasteToActive() async {
-    final active = _active;
-    if (active == null) return;
-    active.link = _paste.text.trim();
-    if (active.summary.isEmpty && active.link.isNotEmpty) {
-      active.summary = 'Custom';
+  Future<void> _savePasteToEditing() async {
+    final editing = _editing;
+    if (editing == null) return;
+    editing.link = _paste.text.trim();
+    if (editing.summary.isEmpty && editing.link.isNotEmpty) {
+      editing.summary = 'Custom';
     }
+    await _persist();
+  }
+
+  Future<void> _addBypassHost() async {
+    final editing = _editing;
+    final host = _bypass.text.trim();
+    if (editing == null || host.isEmpty) return;
+    if (editing.bypassHosts.contains(host)) return;
+    setState(() {
+      editing.bypassHosts = [...editing.bypassHosts, host];
+      _bypass.clear();
+    });
     await _persist();
   }
 
@@ -138,7 +190,30 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final running = tunnel.running;
+    final editing = _editing;
     final active = _active;
+
+    if (editing != null) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: l10n.profileBack,
+            onPressed: _closeEdit,
+          ),
+          title: Text('${l10n.profileEdit} · ${editing.name}'),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Chip(
+                label: Text(running ? l10n.statusRunning : l10n.statusStopped),
+              ),
+            ),
+          ],
+        ),
+        body: _profileEditBody(l10n, editing, running),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -160,8 +235,6 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _tab,
         children: [
           _profilesTab(l10n),
-          _proxyTab(l10n, running),
-          _rulesTab(l10n),
           _settingsTab(l10n),
         ],
       ),
@@ -172,14 +245,6 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(
             icon: const Icon(Icons.person_outline),
             label: l10n.navProfiles,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.lan_outlined),
-            label: l10n.navProxy,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.rule_folder_outlined),
-            label: l10n.navRules,
           ),
           NavigationDestination(
             icon: const Icon(Icons.settings_outlined),
@@ -209,41 +274,89 @@ class _HomeScreenState extends State<HomeScreen> {
                     ? l10n.profileActive
                     : (profile.summary.isEmpty ? profile.id : profile.summary),
               ),
-              trailing: FilledButton.tonal(
-                onPressed: () => _selectProfile(profile),
-                child: Text(
-                  profile.id == _activeId ? l10n.profileTunnelFor : l10n.profileSelect,
-                ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: () => _selectProfile(profile),
+                    child: Text(
+                      profile.id == _activeId
+                          ? l10n.profileActive
+                          : l10n.profileSelect,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: l10n.profileEdit,
+                    onPressed: () => _openEdit(profile),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                ],
               ),
             ),
           ),
-        if (_profiles.length > 1 && _activeId != null) ...[
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _deleteActive,
-            child: const Text('Delete active profile'),
-          ),
-        ],
       ],
     );
   }
 
-  Widget _proxyTab(AppLocalizations l10n, bool running) {
-    final active = _active;
-    if (active == null) {
-      return ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(l10n.profileNeedSelect),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: () => setState(() => _tab = 0),
-            child: Text(l10n.navProfiles),
+  Widget _profileEditBody(
+    AppLocalizations l10n,
+    TunnelProfile editing,
+    bool running,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          '${l10n.profileTunnelFor} ${editing.name}',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _rename,
+          decoration: InputDecoration(
+            labelText: l10n.profileRename,
+            border: const OutlineInputBorder(),
           ),
-        ],
-      );
-    }
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            FilledButton.tonal(
+              onPressed: _renameEditing,
+              child: Text(l10n.profileSave),
+            ),
+            if (_profiles.length > 1)
+              TextButton(
+                onPressed: _deleteEditing,
+                child: Text(l10n.profileDelete),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        SegmentedButton<int>(
+          segments: [
+            ButtonSegment(value: 0, label: Text(l10n.navProxy)),
+            ButtonSegment(value: 1, label: Text(l10n.navRules)),
+            ButtonSegment(value: 2, label: Text(l10n.navBypass)),
+          ],
+          selected: {_editTab},
+          onSelectionChanged: (value) => setState(() => _editTab = value.first),
+        ),
+        const SizedBox(height: 16),
+        if (_editTab == 0) ..._proxyEdit(l10n, editing, running),
+        if (_editTab == 1) ..._rulesEdit(l10n),
+        if (_editTab == 2) ..._bypassEdit(l10n, editing),
+      ],
+    );
+  }
 
+  List<Widget> _proxyEdit(
+    AppLocalizations l10n,
+    TunnelProfile editing,
+    bool running,
+  ) {
     const types = [
       ('socks5', 'SOCKS5'),
       ('http', 'HTTP'),
@@ -253,120 +366,138 @@ class _HomeScreenState extends State<HomeScreen> {
       ('trojan', 'Trojan'),
       ('wireguard', 'WireGuard'),
     ];
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text('${l10n.profileTunnelFor} ${active.name}',
-            style: Theme.of(context).textTheme.titleMedium),
+    return [
+      Text(tunnel.lastMessage, style: const TextStyle(fontFamily: 'monospace')),
+      if (editing.summary.isNotEmpty) ...[
         const SizedBox(height: 8),
-        Text(tunnel.lastMessage, style: const TextStyle(fontFamily: 'monospace')),
-        if (active.summary.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(active.summary),
-        ],
-        const SizedBox(height: 12),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.profileAllTraffic),
-          value: active.proxyAllTraffic,
-          onChanged: (value) async {
-            setState(() => active.proxyAllTraffic = value);
-            await _persist();
-          },
-        ),
-        const SizedBox(height: 8),
-        const Text('Choose a proxy type, then enter its connection details.'),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final item in types)
-              OutlinedButton(
-                onPressed: () => _openEditor(item.$1),
-                child: Text(item.$2),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _paste,
-          maxLines: 6,
-          decoration: InputDecoration(
-            border: const OutlineInputBorder(),
-            hintText: l10n.hintPaste,
-          ),
-          onChanged: (_) => _savePasteToActive(),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          children: [
-            FilledButton(
-              onPressed: running
-                  ? null
-                  : () async {
-                      await _savePasteToActive();
-                      var text = _paste.text.trim();
-                      if (text.isEmpty) {
-                        text = active.link;
-                      }
-                      if (text.isEmpty) {
-                        text = (await Clipboard.getData(Clipboard.kTextPlain))
-                                ?.text
-                                ?.trim() ??
-                            '';
-                      }
-                      await tunnel.start(text);
-                      setState(() {});
-                    },
-              child: Text(l10n.actionStart),
-            ),
-            OutlinedButton(
-              onPressed: !running
-                  ? null
-                  : () async {
-                      await tunnel.stop();
-                      setState(() {});
-                    },
-              child: Text(l10n.actionStop),
-            ),
-            TextButton(
-              onPressed: () async {
-                final data = await Clipboard.getData(Clipboard.kTextPlain);
-                if (data?.text != null) {
-                  _paste.text = data!.text!;
-                  await _savePasteToActive();
-                  setState(() {});
-                }
-              },
-              child: Text(l10n.actionPaste),
-            ),
-          ],
-        ),
+        Text(editing.summary),
       ],
-    );
+      const SizedBox(height: 12),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(l10n.profileAllTraffic),
+        value: editing.proxyAllTraffic,
+        onChanged: (value) async {
+          setState(() => editing.proxyAllTraffic = value);
+          await _persist();
+        },
+      ),
+      const SizedBox(height: 8),
+      const Text('Choose a proxy type, then enter its connection details.'),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final item in types)
+            OutlinedButton(
+              onPressed: () => _openEditor(item.$1),
+              child: Text(item.$2),
+            ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      TextField(
+        controller: _paste,
+        maxLines: 6,
+        decoration: InputDecoration(
+          border: const OutlineInputBorder(),
+          hintText: l10n.hintPaste,
+        ),
+        onChanged: (_) => _savePasteToEditing(),
+      ),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        children: [
+          FilledButton(
+            onPressed: running
+                ? null
+                : () async {
+                    await _savePasteToEditing();
+                    var text = _paste.text.trim();
+                    if (text.isEmpty) {
+                      text = editing.link;
+                    }
+                    if (text.isEmpty) {
+                      text = (await Clipboard.getData(Clipboard.kTextPlain))
+                              ?.text
+                              ?.trim() ??
+                          '';
+                    }
+                    await tunnel.start(text);
+                    setState(() {});
+                  },
+            child: Text(l10n.actionStart),
+          ),
+          OutlinedButton(
+            onPressed: !running
+                ? null
+                : () async {
+                    await tunnel.stop();
+                    setState(() {});
+                  },
+            child: Text(l10n.actionStop),
+          ),
+          TextButton(
+            onPressed: () async {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              if (data?.text != null) {
+                _paste.text = data!.text!;
+                await _savePasteToEditing();
+                setState(() {});
+              }
+            },
+            child: Text(l10n.actionPaste),
+          ),
+        ],
+      ),
+    ];
   }
 
-  Widget _rulesTab(AppLocalizations l10n) {
-    final active = _active;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          active == null
-              ? l10n.navRules
-              : '${l10n.navRules} · ${active.name}',
-          style: Theme.of(context).textTheme.titleMedium,
+  List<Widget> _rulesEdit(AppLocalizations l10n) {
+    return [
+      Text(l10n.navRules, style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Text(l10n.rulesMobileHint),
+    ];
+  }
+
+  List<Widget> _bypassEdit(AppLocalizations l10n, TunnelProfile editing) {
+    return [
+      Text(l10n.navBypass, style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Text(l10n.bypassHint),
+      const SizedBox(height: 12),
+      for (final host in editing.bypassHosts)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(host, style: const TextStyle(fontFamily: 'monospace')),
+          trailing: IconButton(
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () async {
+              setState(() {
+                editing.bypassHosts =
+                    editing.bypassHosts.where((h) => h != host).toList();
+              });
+              await _persist();
+            },
+          ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          active == null
-              ? l10n.profileNeedSelect
-              : 'Mobile tunnels are device-wide. Process and folder rules stay on the desktop app for profile “${active.name}”.',
+      TextField(
+        controller: _bypass,
+        decoration: InputDecoration(
+          border: const OutlineInputBorder(),
+          hintText: 'example.com or 10.0.0.0/8',
+          labelText: l10n.bypassAdd,
         ),
-      ],
-    );
+      ),
+      const SizedBox(height: 8),
+      FilledButton.tonal(
+        onPressed: _addBypassHost,
+        child: Text(l10n.bypassAdd),
+      ),
+    ];
   }
 
   Widget _settingsTab(AppLocalizations l10n) {

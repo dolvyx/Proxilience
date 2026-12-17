@@ -198,28 +198,6 @@ nav.nav {
   margin-top: 2px;
 }
 
-.nav-profile {
-  margin: 0 8px 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  font-size: 12px;
-  line-height: 1.3;
-}
-
-.nav-profile strong {
-  display: block;
-  font-size: 13px;
-  letter-spacing: -0.01em;
-  color: var(--text);
-}
-
-.nav-profile span {
-  color: var(--muted);
-  font-size: 11px;
-}
-
 button.nav {
   text-align: left;
   background: transparent;
@@ -461,6 +439,59 @@ select.input {
 .profile-row strong {
   font-size: 14px;
   letter-spacing: -0.015em;
+}
+
+.profile-actions {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+.btn.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  min-width: 36px;
+}
+
+.edit-header {
+  margin-top: 0;
+  margin-bottom: 4px;
+}
+
+.edit-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 16px 0 12px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--btn) 75%, transparent);
+  border: 1px solid var(--line);
+}
+
+.edit-tab {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.edit-tab:hover {
+  color: var(--text);
+}
+
+.edit-tab.active {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 80%, transparent);
 }
 
 .empty-state {
