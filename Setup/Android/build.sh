@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a release APK and AAB when Flutter and the Android SDK are installed.
+# Build release APK (universal + per-ABI) and AAB when Flutter and the Android SDK are installed.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -18,6 +18,9 @@ flutter pub get
 flutter create --platforms=android --project-name proxilience .
 # The scaffold's older Groovy files pin AGP below current Flutter's minimum.
 rm -f android/settings.gradle android/app/build.gradle Android/settings.gradle Android/app/build.gradle
+# Universal APK (convenient one-shot adb install; includes all ABIs + libbox).
 flutter build apk --release
+# Per-ABI APKs for smaller sideload on a matching device/emulator.
+flutter build apk --release --split-per-abi
 flutter build appbundle --release
 bash "$here/stage.sh"

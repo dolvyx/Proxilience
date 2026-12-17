@@ -89,12 +89,14 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.3"
       - name: Build APK and AAB
         run: bash Setup/Android/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: setup-android
           path: Setup/Android/artifacts/*
+          if-no-files-found: error
 
   ios:
     name: iOS unsigned build
