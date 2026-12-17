@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# Build the Desktop 2.0 MSI and NSIS installers, then stage them.
+# Build the Desktop 5.0 MSI and NSIS installers, then stage them.
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repo = Split-Path -Parent (Split-Path -Parent $here)

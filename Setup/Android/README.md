@@ -1,6 +1,6 @@
 # Setup / Android
 
-Android packages are staged in `artifacts/` by `stage.sh`. Nothing is committed there — APK/AAB binaries are gitignored (same policy as Windows/macOS/Linux under `Setup/**/artifacts/`).
+Android packages for Proxilience **5.0.0** (`pubspec` `5.0.0+6`) are staged in `artifacts/` by `stage.sh`. Nothing is committed there — APK/AAB binaries are gitignored (same policy as Windows/macOS/Linux under `Setup/**/artifacts/`).
 
 The Flutter Android project stays in `Mobile/Android`. This folder is the distribution drop for the packages that project produces.
 
@@ -41,7 +41,7 @@ adb install -r Setup/Android/artifacts/app-arm64-v8a-release.apk
 # or the universal package:
 adb install -r Setup/Android/artifacts/app-release.apk
 # or the versioned copy:
-adb install -r Setup/Android/artifacts/proxilience-4.2.0-release.apk
+adb install -r Setup/Android/artifacts/proxilience-5.0.0-release.apk
 ```
 
 3. On first launch, Android will prompt for VPN permission when the tunnel starts. Grant it for libbox/`VpnService` to open the TUN.
@@ -49,9 +49,7 @@ adb install -r Setup/Android/artifacts/proxilience-4.2.0-release.apk
 
 ### Download without a local build
 
-- **CI:** open the Packages workflow run for this branch/PR → download the `setup-android` artifact.
-- **Prerelease** `v2.0.0-dev.packages` (4.2.0 debug-signed builds):
-  - arm64 (phones): https://github.com/dolvyx/Proxilience/releases/download/v2.0.0-dev.packages/app-arm64-v8a-release.apk
-  - universal: https://github.com/dolvyx/Proxilience/releases/download/v2.0.0-dev.packages/proxilience-4.2.0-release.apk
+- **CI (preferred for 5.0.0):** open the Packages workflow run for this branch/PR → download the `setup-android` artifact → use `proxilience-5.0.0-release.apk` or the matching ABI APK.
+- Older prerelease `v2.0.0-dev.packages` may still hold earlier debug-signed APKs; prefer the Packages artifact from the 5.0 branch/PR.
 
 Do not commit APK/AAB binaries into git.

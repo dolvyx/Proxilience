@@ -219,8 +219,8 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: Text(
           active == null
-              ? '${l10n.appTitle} · 4.2.0'
-              : '${l10n.appTitle} · ${active.name} · 4.2.0',
+              ? '${l10n.appTitle} · 5.0.0'
+              : '${l10n.appTitle} · ${active.name} · 5.0.0',
         ),
         actions: [
           Padding(

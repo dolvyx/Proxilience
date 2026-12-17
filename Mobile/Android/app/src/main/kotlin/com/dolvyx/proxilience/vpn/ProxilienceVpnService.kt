@@ -96,8 +96,8 @@ class ProxilienceVpnService : VpnService(), CommandServerHandler {
     options.fixAndroidStack = true
     options.logMaxLines = 300
     options.debug = false
-    options.appVersion = "4.2.0"
-    options.appMarketingVersion = "4.2.0"
+    options.appVersion = "5.0.0"
+    options.appMarketingVersion = "5.0.0"
     Libbox.setup(options)
     setupDone = true
   }

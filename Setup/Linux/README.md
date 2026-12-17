@@ -1,18 +1,18 @@
 # Setup / Linux
 
-Linux packages are staged in `artifacts/` by `stage.sh`. Nothing is committed there.
+Linux packages for Proxilience **5.0.0** are staged in `artifacts/` by `stage.sh`. Nothing is committed there.
 
-Expected artifacts:
+## Expected artifacts
 
-- `.AppImage` from `target/release/bundle/appimage`
-- `.deb` from `target/release/bundle/deb`
-- `.rpm` from `target/release/bundle/rpm`
+| File | Notes |
+|------|--------|
+| `Proxilience_5.0.0_amd64.AppImage` | Portable AppImage |
+| `Proxilience_5.0.0_amd64.deb` | Debian/Ubuntu package |
+| `.rpm` | Produced when the Tauri bundle emits one |
 
 ```bash
 bash Setup/Linux/build.sh
 bash Setup/Linux/stage.sh
 ```
 
-AppImage and deb packages are built on Linux. The Packages workflow does that on Ubuntu and uploads `setup-linux`.
-
-The script copies packages that a previous Linux bundle build already produced.
+Needs a Linux desktop toolchain (webkitgtk, etc. — see Packages workflow). Packages CI builds on `ubuntu-24.04` and uploads `setup-linux`. Windows hosts cannot produce these packages.

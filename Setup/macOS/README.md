@@ -1,17 +1,18 @@
 # Setup / macOS
 
-macOS installers are staged in `artifacts/` by `stage.sh`. Nothing is committed there.
+macOS installers for Proxilience **5.0.0** are staged in `artifacts/` by `stage.sh`. Nothing is committed there.
 
-Expected artifacts:
+## Expected artifacts
 
-- `.dmg` disk image from the Tauri bundle (`target/release/bundle/dmg`)
-- `.pkg` installer, when a package build produces one
+| File | Notes |
+|------|--------|
+| `Proxilience_5.0.0_aarch64.dmg` (or x64) | Tauri DMG — **not notarized** |
 
 ```bash
 bash Setup/macOS/build.sh
 bash Setup/macOS/stage.sh
 ```
 
-The DMG is built on macOS. The Packages workflow does that on a macOS runner and uploads `setup-macos`.
+Must run on macOS (Xcode CLT + Node + Rust). Packages CI builds the DMG on `macos-latest` and uploads `setup-macos`. A Windows or Linux host cannot cross-compile this bundle.
 
-The script copies files that a previous macOS build already produced. It does not create a disk image by itself.
+Without Apple Developer notarization, Gatekeeper will warn on first open; that is expected for development builds.
