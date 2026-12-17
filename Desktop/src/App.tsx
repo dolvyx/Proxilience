@@ -311,7 +311,7 @@ export default function App() {
           <div>
             <div class="title">Proxilience</div>
             <div class="sub">
-              4.1.0 — {activeProfileName() ? `${activeProfileName()} · ` : ""}
+              4.2.0 — {activeProfileName() ? `${activeProfileName()} · ` : ""}
               {hint()}
             </div>
           </div>
