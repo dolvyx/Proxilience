@@ -44,5 +44,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Case-sensitive hosts: link-flutter-platforms.sh creates these symlinks.
+/android
+/ios
+
 # Widget Preview related
 .widget_preview/
