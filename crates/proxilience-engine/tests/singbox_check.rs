@@ -71,12 +71,49 @@ fn generated_http_config_matches_singbox_114_schema() {
     assert!(doc["dns"]["servers"][0].get("address").is_none());
     assert_eq!(doc["dns"]["servers"][1]["type"], "local");
     assert!(doc["inbounds"][0].get("sniff").is_none());
+    assert!(doc["inbounds"][0].get("interface_name").is_none());
+    assert_eq!(doc["inbounds"][0]["mtu"], 1500);
+    assert_eq!(doc["inbounds"][0]["strict_route"], true);
+    assert_eq!(doc["inbounds"][0]["dns_mode"], "hijack");
+    assert_eq!(doc["inbounds"][0]["platform"]["http_proxy"]["enabled"], true);
+    assert_eq!(doc["inbounds"][1]["type"], "mixed");
     assert_eq!(doc["route"]["default_domain_resolver"], "local");
     assert!(doc["route"]["rules"]
         .as_array()
         .unwrap()
         .iter()
         .any(|r| r["action"] == "sniff"));
+    assert!(doc["route"]["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["network"] == "udp" && r["outbound"] == "direct"));
+    check_config(&doc);
+}
+
+#[test]
+fn generated_bypass_and_local_inbounds_match_singbox_114_schema() {
+    let mut cfg = AppConfig::default();
+    cfg.proxy.host = "proxy.example.net".into();
+    cfg.proxy.port = 8080;
+    cfg.proxy_all_traffic = true;
+    cfg.bypass_hosts = vec!["example.com".into(), "*.cdn.net".into(), "8.8.4.4".into()];
+    let doc = build_singbox_config(&cfg).unwrap();
+    let rules = doc["route"]["rules"].as_array().unwrap();
+    assert!(rules.iter().any(|r| {
+        r.get("domain_suffix")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().any(|d| d == "example.com") && a.iter().any(|d| d == "cdn.net"))
+            .unwrap_or(false)
+    }));
+    assert!(rules.iter().any(|r| {
+        r.get("ip_cidr")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().any(|c| c == "8.8.4.4/32"))
+            .unwrap_or(false)
+    }));
+    assert_eq!(doc["inbounds"][1]["type"], "mixed");
+    assert_eq!(doc["inbounds"][1]["listen"], "127.0.0.1");
     check_config(&doc);
 }
 

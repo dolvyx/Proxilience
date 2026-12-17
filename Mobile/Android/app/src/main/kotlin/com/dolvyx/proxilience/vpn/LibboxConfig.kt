@@ -60,18 +60,39 @@ object LibboxConfig {
         .put("strategy", "prefer_ipv4")
         .put("final", "remote"),
     )
+    // IPv4-only TUN matches desktop reliability; dual-stack broke when upstream has no IPv6.
+    // mixed-in backs platform.http_proxy so system-proxy-aware apps also enter the tunnel.
     root.put(
       "inbounds",
-      JSONArray().put(
-        JSONObject()
-          .put("type", "tun")
-          .put("tag", "tun-in")
-          .put("address", JSONArray().put("172.19.0.1/30").put("fdfe:dcba:9876::1/126"))
-          .put("mtu", 9000)
-          .put("auto_route", true)
-          .put("strict_route", false)
-          .put("stack", "gvisor"),
-      ),
+      JSONArray()
+        .put(
+          JSONObject()
+            .put("type", "tun")
+            .put("tag", "tun-in")
+            .put("address", JSONArray().put("172.19.0.1/30"))
+            .put("mtu", 1500)
+            .put("dns_mode", "hijack")
+            .put("auto_route", true)
+            .put("strict_route", true)
+            .put("stack", "gvisor")
+            .put(
+              "platform",
+              JSONObject().put(
+                "http_proxy",
+                JSONObject()
+                  .put("enabled", true)
+                  .put("server", "127.0.0.1")
+                  .put("server_port", 63728),
+              ),
+            ),
+        )
+        .put(
+          JSONObject()
+            .put("type", "mixed")
+            .put("tag", "mixed-in")
+            .put("listen", "127.0.0.1")
+            .put("listen_port", 63728),
+        ),
     )
     val outbounds = JSONArray()
     if (outbound.endpoint == null) {
@@ -83,22 +104,43 @@ object LibboxConfig {
     if (outbound.endpoint != null) {
       root.put("endpoints", JSONArray().put(outbound.endpoint))
     }
+    val routeRules = JSONArray()
+      .put(JSONObject().put("action", "sniff"))
+      .put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
+      .put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
+    addProxyHostDirect(routeRules, outbound)
+    // HTTP CONNECT cannot carry UDP — same as desktop/legacy.
+    if (outbound.endpoint == null && outbound.json.optString("type") == "http") {
+      routeRules.put(JSONObject().put("network", "udp").put("outbound", "direct"))
+    }
+    routeRules.put(JSONObject().put("outbound", "proxy"))
     root.put(
       "route",
       JSONObject()
         .put("auto_detect_interface", true)
         .put("default_domain_resolver", "local")
-        .put(
-          "rules",
-          JSONArray()
-            .put(JSONObject().put("action", "sniff"))
-            .put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
-            .put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
-            .put(JSONObject().put("outbound", "proxy")),
-        )
+        .put("rules", routeRules)
         .put("final", "proxy"),
     )
     return root.toString()
+  }
+
+  private fun addProxyHostDirect(routeRules: JSONArray, outbound: Outbound) {
+    val host = when {
+      outbound.endpoint != null ->
+        outbound.endpoint.optJSONArray("peers")?.optJSONObject(0)?.optString("address").orEmpty()
+      else -> outbound.json.optString("server")
+    }.trim().removePrefix("[").substringBefore(']')
+    if (host.isEmpty()) return
+    val ipv4 = host.matches(Regex("""^\d{1,3}(\.\d{1,3}){3}$"""))
+    val ipv6 = host.contains(':')
+    if (ipv4 || ipv6) {
+      val prefix = if (ipv6) 128 else 32
+      routeRules.put(JSONObject().put("ip_cidr", JSONArray().put("$host/$prefix")).put("outbound", "direct"))
+    } else {
+      routeRules.put(JSONObject().put("domain", JSONArray().put(host)).put("outbound", "direct"))
+      routeRules.put(JSONObject().put("domain_suffix", JSONArray().put(host)).put("outbound", "direct"))
+    }
   }
 
   private fun httpOrSocks(line: String): JSONObject {
