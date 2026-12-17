@@ -24,9 +24,15 @@ class TunnelChannel {
     }
   }
 
-  Future<void> start(String configText) async {
+  Future<void> start(
+    String configText, {
+    List<String> bypassHosts = const <String>[],
+  }) async {
     try {
-      final started = await _channel.invokeMethod<Map>('start', {'config': configText});
+      final started = await _channel.invokeMethod<Map>('start', {
+        'config': configText,
+        'bypassHosts': bypassHosts,
+      });
       running = started?['running'] == true;
       lastMessage = started?['message']?.toString() ?? 'started';
       if (!running) {

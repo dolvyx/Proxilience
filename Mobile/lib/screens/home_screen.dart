@@ -425,7 +425,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               ?.trim() ??
                           '';
                     }
-                    await tunnel.start(text);
+                    await tunnel.start(
+                      text,
+                      bypassHosts: List<String>.from(editing.bypassHosts),
+                    );
                     setState(() {});
                   },
             child: Text(l10n.actionStart),

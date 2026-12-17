@@ -69,10 +69,8 @@ async fn engine_start(state: tauri::State<'_, AppState>) -> Result<(), String> {
     if cfg.proxy.host.trim().is_empty() && cfg.proxy.wg_private_key.is_empty() {
         return Err("configure the active profile proxy before starting".into());
     }
-    let enabled_rules = cfg.rules.iter().filter(|r| r.enabled && !r.path.trim().is_empty()).count();
-    if !cfg.proxy_all_traffic && enabled_rules == 0 {
-        return Err("add process rules or enable proxy all traffic on this profile".into());
-    }
+    // Match builder + legacy 1.6: empty rules ⇒ full tunnel. Refusing Start here
+    // made paste-and-go profiles look "broken" after #8.
     state
         .engine
         .start(&cfg)
@@ -374,9 +372,9 @@ fn traffic_hint(state: tauri::State<'_, AppState>) -> Result<String, String> {
     if cfg.proxy.host.is_empty() && cfg.proxy.wg_private_key.is_empty() {
         return Ok("Configure tunnel on the selected profile".into());
     }
-    let rules = cfg.rules.iter().filter(|r| r.enabled).count();
+    let rules = cfg.rules.iter().filter(|r| r.enabled && !r.path.trim().is_empty()).count();
     if !cfg.proxy_all_traffic && rules == 0 {
-        return Ok("Add rules or enable all traffic on this profile".into());
+        return Ok("Ready — press Start (full tunnel until you add process rules)".into());
     }
     Ok("Ready — press Start".into())
 }

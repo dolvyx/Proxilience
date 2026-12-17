@@ -147,7 +147,9 @@ impl ProxyProfile {
             proxy,
             rules: Vec::new(),
             bypass_hosts: Vec::new(),
-            proxy_all_traffic: false,
+            // Match mobile + Windscribe-style default: paste a proxy and Start
+            // should capture traffic without hunting for a checkbox first.
+            proxy_all_traffic: true,
         }
     }
 
@@ -250,7 +252,7 @@ impl Default for AppConfig {
             profiles: vec![profile],
             rules: Vec::new(),
             bypass_hosts: Vec::new(),
-            proxy_all_traffic: false,
+            proxy_all_traffic: true,
             start_with_os: true,
             start_elevated: true,
             ui_theme: default_theme(),

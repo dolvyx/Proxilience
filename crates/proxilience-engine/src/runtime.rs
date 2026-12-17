@@ -11,6 +11,7 @@ use tokio::sync::{Mutex, RwLock};
 
 use crate::builder::build_singbox_config;
 use crate::store::config_dir;
+use crate::system_proxy;
 
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -117,11 +118,16 @@ impl ProxyEngine {
         let dir = self.engine_dir();
         std::fs::create_dir_all(&dir)?;
         let client = reqwest::Client::builder()
-            .user_agent("Proxilience/2.0")
+            .user_agent("Proxilience/5.0")
             .build()
             .map_err(|e| EngineError::Message(e.to_string()))?;
+        // Pin the stable 1.14 line used by the builder (dns_mode, endpoints).
+        // GitHub "latest" currently points at 1.15 betas and would break check/run.
+        const PINNED_TAG: &str = "1.14.9";
         let release: serde_json::Value = client
-            .get("https://api.github.com/repos/SagerNet/sing-box/releases/latest")
+            .get(format!(
+                "https://api.github.com/repos/SagerNet/sing-box/releases/tags/v{PINNED_TAG}"
+            ))
             .send()
             .await
             .map_err(|e| EngineError::Message(e.to_string()))?
@@ -131,7 +137,7 @@ impl ProxyEngine {
         let tag = release
             .get("tag_name")
             .and_then(|v| v.as_str())
-            .unwrap_or("v1.11.0")
+            .unwrap_or(PINNED_TAG)
             .trim_start_matches('v');
         let asset_name = if cfg!(target_os = "windows") {
             format!("sing-box-{tag}-windows-amd64.zip")
@@ -222,6 +228,9 @@ impl ProxyEngine {
                 return Err(EngineError::Message("already running".into()));
             }
         }
+        // Drop a stale system proxy from a previous crashed session before we
+        // claim the mixed inbound again.
+        system_proxy::restore(&self.runtime_dir);
         let exe = self.ensure_engine().await?;
         let doc = build_singbox_config(config).map_err(EngineError::Message)?;
         let cfg_path = self.config_path();
@@ -279,10 +288,33 @@ impl ProxyEngine {
         tokio::time::sleep(std::time::Duration::from_millis(800)).await;
         let st = self.status().await;
         if !st.running {
+            self.clear_ownership().await;
+            system_proxy::restore(&self.runtime_dir);
             let tail = self.recent_logs(20).await.join("\n");
             return Err(EngineError::Message(format!(
                 "sing-box exited early\n{tail}"
             )));
+        }
+        // Raw sing-box.exe does not apply tun.platform.http_proxy — set WinINET
+        // ourselves so browsers/apps that only follow the system proxy still work.
+        // Process-rule mode stays off so unrelated apps are not forced through mixed.
+        let enabled_rules = config
+            .rules
+            .iter()
+            .filter(|r| r.enabled && !r.path.trim().is_empty())
+            .count();
+        let global = config.proxy_all_traffic || enabled_rules == 0;
+        if global {
+            if let Err(err) = system_proxy::apply_loopback_http_proxy(
+                &self.runtime_dir,
+                config.proxy.http_port,
+                &config.bypass_hosts,
+            ) {
+                let _ = self.stop().await;
+                return Err(EngineError::Message(format!(
+                    "system proxy apply failed: {err}"
+                )));
+            }
         }
         Ok(())
     }
@@ -300,8 +332,9 @@ impl ProxyEngine {
         } else if let Some(pid) = owned {
             stop_owned_pid(pid, &self.executable_path());
         }
-        *self.owned_pid.lock().await = None;
-        let _ = std::fs::remove_file(self.pid_path());
+        drop(guard);
+        self.clear_ownership().await;
+        system_proxy::restore(&self.runtime_dir);
         Ok(())
     }
 
@@ -309,20 +342,25 @@ impl ProxyEngine {
         self.runtime_dir.join("engine.pid")
     }
 
+    async fn clear_ownership(&self) {
+        *self.owned_pid.lock().await = None;
+        let _ = std::fs::remove_file(self.pid_path());
+    }
+
     async fn stop_owned_leftover(&self) {
         let Ok(text) = std::fs::read_to_string(self.pid_path()) else {
+            // Still drop an in-memory pid from a failed prior start.
+            *self.owned_pid.lock().await = None;
             return;
         };
         let Ok(pid) = text.trim().parse::<u32>() else {
-            let _ = std::fs::remove_file(self.pid_path());
+            self.clear_ownership().await;
             return;
         };
-        let current = *self.owned_pid.lock().await;
-        if current == Some(pid) {
-            return;
-        }
+        // Always attempt stop: a previous early-exit left owned_pid == pid and
+        // used to skip cleanup, stranding Wintun / the pid file.
         stop_owned_pid(pid, &self.executable_path());
-        let _ = std::fs::remove_file(self.pid_path());
+        self.clear_ownership().await;
     }
 
     pub async fn recent_logs(&self, n: usize) -> Vec<String> {

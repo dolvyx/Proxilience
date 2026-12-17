@@ -77,6 +77,7 @@ fn generated_http_config_matches_singbox_114_schema() {
     assert_eq!(doc["inbounds"][0]["dns_mode"], "hijack");
     assert_eq!(doc["inbounds"][0]["platform"]["http_proxy"]["enabled"], true);
     assert_eq!(doc["inbounds"][1]["type"], "mixed");
+    assert_eq!(doc["dns"]["strategy"], "ipv4_only");
     assert_eq!(doc["route"]["default_domain_resolver"], "local");
     assert!(doc["route"]["rules"]
         .as_array()
@@ -88,6 +89,11 @@ fn generated_http_config_matches_singbox_114_schema() {
         .unwrap()
         .iter()
         .any(|r| r["network"] == "udp" && r["outbound"] == "direct"));
+    assert!(doc["outbounds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|o| o["type"] != "block"));
     check_config(&doc);
 }
 

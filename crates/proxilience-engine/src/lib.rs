@@ -3,6 +3,7 @@
 pub mod builder;
 pub mod runtime;
 pub mod store;
+pub mod system_proxy;
 
 pub use builder::{build_singbox_config, folder_process_regex};
 pub use runtime::{EngineError, EngineStatus, ProxyEngine};
