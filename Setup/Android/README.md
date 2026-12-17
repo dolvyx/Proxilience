@@ -50,6 +50,8 @@ adb install -r Setup/Android/artifacts/proxilience-4.1.0-release.apk
 ### Download without a local build
 
 - **CI:** open the Packages workflow run for this branch/PR → download the `setup-android` artifact.
-- **Prerelease:** when published, assets land under the `v2.0.0-dev.packages` (or later) GitHub Release — look for `app-release.apk` / `proxilience-*-release.apk`.
+- **Prerelease** `v2.0.0-dev.packages` (4.1.0 debug-signed builds):
+  - arm64 (phones): https://github.com/dolvyx/Proxilience/releases/download/v2.0.0-dev.packages/app-arm64-v8a-release.apk
+  - universal: https://github.com/dolvyx/Proxilience/releases/download/v2.0.0-dev.packages/proxilience-4.1.0-release.apk
 
 Do not commit APK/AAB binaries into git.
