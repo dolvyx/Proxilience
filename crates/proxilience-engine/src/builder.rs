@@ -113,14 +113,18 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
     });
     // libbox / Apple / Android clients honor platform.http_proxy so apps that
     // only speak system HTTP proxy still enter Proxilience (Windscribe-like).
+    // Desktop Windows also applies WinINET in ProxyEngine (raw sing-box ignores this).
     if global && config.proxy.http_port != 0 {
-        tun["platform"] = json!({
-            "http_proxy": {
-                "enabled": true,
-                "server": "127.0.0.1",
-                "server_port": config.proxy.http_port
-            }
+        let mut http_proxy = json!({
+            "enabled": true,
+            "server": "127.0.0.1",
+            "server_port": config.proxy.http_port
         });
+        let bypass_domains = platform_http_bypass_domains(&config.bypass_hosts);
+        if !bypass_domains.is_empty() {
+            http_proxy["bypass_domain"] = Value::Array(bypass_domains);
+        }
+        tun["platform"] = json!({ "http_proxy": http_proxy });
     }
     let mut inbounds = vec![tun];
     push_local_proxy_inbounds(&mut inbounds, &config.proxy);
@@ -301,9 +305,9 @@ fn dns_config(
 
     let mut dns = json!({
         "servers": servers,
-        // Prefer IPv4 so dual-stack sites do not stick on broken IPv6 when TUN
-        // is IPv4-only (Windscribe-style reliability).
-        "strategy": "prefer_ipv4",
+        // IPv4-only TUN: refuse AAAA so dual-stack apps cannot Happy-Eyeballs
+        // onto a blackholed IPv6 path (common "VPN connected but sites hang").
+        "strategy": "ipv4_only",
         "final": if global { "remote" } else { "local" }
     });
 
@@ -385,8 +389,34 @@ fn outbounds_for(proxy: Option<Value>) -> Value {
         outbounds.push(proxy);
     }
     outbounds.push(json!({ "type": "direct", "tag": "direct" }));
-    outbounds.push(json!({ "type": "block", "tag": "block" }));
+    // Do not emit deprecated `block` outbound — use route action "reject" if needed.
     Value::Array(outbounds)
+}
+
+/// Hostnames for tun.platform.http_proxy.bypass_domain (Apple/libbox) and WinINET.
+fn platform_http_bypass_domains(bypass_hosts: &[String]) -> Vec<Value> {
+    let mut out = Vec::new();
+    for host in bypass_hosts {
+        let h = host.trim();
+        if h.is_empty() || h.starts_with('#') || looks_like_cidr_or_ip(h) {
+            continue;
+        }
+        if let Some(rest) = h.strip_prefix("*.") {
+            let rest = rest.trim_start_matches('.');
+            if !rest.is_empty() {
+                out.push(Value::String(rest.to_string()));
+            }
+        } else if let Some(rest) = h.strip_prefix('.') {
+            if !rest.is_empty() {
+                out.push(Value::String(rest.to_string()));
+            }
+        } else {
+            out.push(Value::String(h.to_string()));
+        }
+    }
+    out.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+    out.dedup();
+    out
 }
 
 fn validate_proxy(p: &ProxySettings) -> Result<(), String> {
@@ -572,12 +602,21 @@ mod tests {
         assert!(doc["inbounds"][0].get("interface_name").is_none());
         assert_eq!(doc["inbounds"][0]["address"].as_array().unwrap().len(), 1);
         assert_eq!(doc["dns"]["servers"][1]["type"], "local");
+        assert_eq!(doc["dns"]["strategy"], "ipv4_only");
         assert!(doc["inbounds"][0].get("sniff").is_none());
         assert_eq!(doc["route"]["default_domain_resolver"], "local");
         assert_eq!(doc["inbounds"][1]["type"], "mixed");
         assert_eq!(doc["inbounds"][1]["listen_port"], cfg.proxy.http_port);
         assert_eq!(doc["inbounds"][2]["type"], "socks");
         assert_eq!(doc["inbounds"][2]["listen_port"], cfg.proxy.socks_port);
+        assert!(
+            doc["outbounds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|o| o["type"] != "block"),
+            "deprecated block outbound must not be emitted"
+        );
     }
 
     #[test]
@@ -650,6 +689,19 @@ mod tests {
         assert_eq!(cidr_rule["outbound"], "direct");
         let dns_rules = doc["dns"]["rules"].as_array().unwrap();
         assert!(dns_rules.iter().any(|r| r.get("domain_suffix").is_some() && r["server"] == "local"));
+        let bypass_domains = doc["inbounds"][0]["platform"]["http_proxy"]["bypass_domain"]
+            .as_array()
+            .expect("platform http_proxy bypass_domain");
+        assert!(bypass_domains.iter().any(|d| d == "example.com"));
+        assert!(bypass_domains.iter().any(|d| d == "cdn.net"));
+        assert!(bypass_domains.iter().any(|d| d == "corp.local"));
+    }
+
+    #[test]
+    fn new_profile_defaults_to_full_tunnel() {
+        let cfg = AppConfig::default();
+        assert!(cfg.proxy_all_traffic);
+        assert!(cfg.active_profile().unwrap().proxy_all_traffic);
     }
 
     #[test]

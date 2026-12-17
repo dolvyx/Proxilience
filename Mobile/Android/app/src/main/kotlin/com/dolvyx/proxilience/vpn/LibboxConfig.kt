@@ -12,7 +12,8 @@ import java.nio.charset.StandardCharsets
  * JSON that already describes a sing-box config is passed through unchanged.
  */
 object LibboxConfig {
-  fun toSingBoxJson(raw: String): String {
+  @JvmOverloads
+  fun toSingBoxJson(raw: String, bypassHosts: List<String> = emptyList()): String {
     val text = raw.trim()
     if (text.isEmpty()) {
       throw IllegalArgumentException("Paste a proxy link, WireGuard config, or sing-box JSON before starting")
@@ -22,46 +23,68 @@ object LibboxConfig {
       return text
     }
     if (text.contains("[Interface]") && text.contains("[Peer]")) {
-      return wrap(wireGuard(text))
+      return wrap(wireGuard(text), bypassHosts)
     }
     val line = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
       ?: throw IllegalArgumentException("No proxy line found")
     val lower = line.lowercase()
     return when {
-      lower.startsWith("ss://") -> wrap(Outbound(shadowsocks(line)))
-      lower.startsWith("trojan://") -> wrap(Outbound(trojan(line)))
-      lower.startsWith("vless://") -> wrap(Outbound(vless(line)))
-      lower.startsWith("vmess://") -> wrap(Outbound(vmess(line)))
+      lower.startsWith("ss://") -> wrap(Outbound(shadowsocks(line)), bypassHosts)
+      lower.startsWith("trojan://") -> wrap(Outbound(trojan(line)), bypassHosts)
+      lower.startsWith("vless://") -> wrap(Outbound(vless(line)), bypassHosts)
+      lower.startsWith("vmess://") -> wrap(Outbound(vmess(line)), bypassHosts)
       lower.startsWith("http://") ||
         lower.startsWith("https://") ||
         lower.startsWith("socks://") ||
         lower.startsWith("socks5://") ||
-        looksLikeEndpoint(line) -> wrap(Outbound(httpOrSocks(line)))
+        looksLikeEndpoint(line) -> wrap(Outbound(httpOrSocks(line)), bypassHosts)
       else -> throw IllegalArgumentException("Unsupported proxy format. Paste a link or sing-box JSON.")
     }
   }
 
-  private data class Outbound(val json: JSONObject, val endpoint: JSONObject? = null)
+  private data class Outbound(
+    val json: JSONObject,
+    val endpoint: JSONObject? = null,
+    val dnsServers: List<String> = emptyList(),
+  )
 
   private fun looksLikeEndpoint(line: String): Boolean = line.contains(":") && !line.contains(" ")
 
-  private fun wrap(outbound: Outbound): String {
+  private fun wrap(outbound: Outbound, bypassHosts: List<String> = emptyList()): String {
     val root = JSONObject()
     root.put("log", JSONObject().put("level", "info").put("timestamp", true))
-    root.put(
-      "dns",
-      JSONObject()
-        .put(
-          "servers",
-          JSONArray()
-            .put(JSONObject().put("type", "tcp").put("tag", "remote").put("server", "8.8.8.8").put("detour", "proxy"))
-            .put(JSONObject().put("type", "local").put("tag", "local")),
-        )
-        .put("strategy", "prefer_ipv4")
-        .put("final", "remote"),
-    )
+    val dnsServers = JSONArray()
+    val remoteDns = outbound.dnsServers.ifEmpty { listOf("8.8.8.8") }
+    remoteDns.forEachIndexed { index, server ->
+      val tag = if (index == 0) "remote" else "remote-$index"
+      dnsServers.put(
+        JSONObject()
+          .put("type", "tcp")
+          .put("tag", tag)
+          .put("server", server)
+          .put("detour", "proxy"),
+      )
+    }
+    dnsServers.put(JSONObject().put("type", "local").put("tag", "local"))
+    val dns = JSONObject()
+      .put("servers", dnsServers)
+      .put("strategy", "ipv4_only")
+      .put("final", "remote")
+    val dnsRules = bypassDnsRules(bypassHosts)
+    if (dnsRules.length() > 0) {
+      dns.put("rules", dnsRules)
+    }
+    root.put("dns", dns)
     // IPv4-only TUN matches desktop reliability; dual-stack broke when upstream has no IPv6.
     // mixed-in backs platform.http_proxy so system-proxy-aware apps also enter the tunnel.
+    val httpProxy = JSONObject()
+      .put("enabled", true)
+      .put("server", "127.0.0.1")
+      .put("server_port", 63728)
+    val bypassDomains = platformBypassDomains(bypassHosts)
+    if (bypassDomains.length() > 0) {
+      httpProxy.put("bypass_domain", bypassDomains)
+    }
     root.put(
       "inbounds",
       JSONArray()
@@ -75,16 +98,7 @@ object LibboxConfig {
             .put("auto_route", true)
             .put("strict_route", true)
             .put("stack", "gvisor")
-            .put(
-              "platform",
-              JSONObject().put(
-                "http_proxy",
-                JSONObject()
-                  .put("enabled", true)
-                  .put("server", "127.0.0.1")
-                  .put("server_port", 63728),
-              ),
-            ),
+            .put("platform", JSONObject().put("http_proxy", httpProxy)),
         )
         .put(
           JSONObject()
@@ -99,7 +113,6 @@ object LibboxConfig {
       outbounds.put(outbound.json)
     }
     outbounds.put(JSONObject().put("type", "direct").put("tag", "direct"))
-    outbounds.put(JSONObject().put("type", "block").put("tag", "block"))
     root.put("outbounds", outbounds)
     if (outbound.endpoint != null) {
       root.put("endpoints", JSONArray().put(outbound.endpoint))
@@ -109,6 +122,7 @@ object LibboxConfig {
       .put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
       .put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
     addProxyHostDirect(routeRules, outbound)
+    addBypassRouteRules(routeRules, bypassHosts)
     // HTTP CONNECT cannot carry UDP — same as desktop/legacy.
     if (outbound.endpoint == null && outbound.json.optString("type") == "http") {
       routeRules.put(JSONObject().put("network", "udp").put("outbound", "direct"))
@@ -123,6 +137,100 @@ object LibboxConfig {
         .put("final", "proxy"),
     )
     return root.toString()
+  }
+
+  private fun platformBypassDomains(bypassHosts: List<String>): JSONArray {
+    val out = JSONArray()
+    val seen = linkedSetOf<String>()
+    for (raw in bypassHosts) {
+      val h = raw.trim()
+      if (h.isEmpty() || h.startsWith("#") || looksLikeCidrOrIp(h)) continue
+      val value = when {
+        h.startsWith("*.") -> h.removePrefix("*.").trimStart('.')
+        h.startsWith(".") -> h.trimStart('.')
+        else -> h
+      }
+      if (value.isNotEmpty() && seen.add(value)) out.put(value)
+    }
+    return out
+  }
+
+  private fun bypassDnsRules(bypassHosts: List<String>): JSONArray {
+    val domains = JSONArray()
+    val suffixes = JSONArray()
+    for (raw in bypassHosts) {
+      val h = raw.trim()
+      if (h.isEmpty() || h.startsWith("#") || looksLikeCidrOrIp(h)) continue
+      when {
+        h.startsWith("*.") -> {
+          val rest = h.removePrefix("*.").trimStart('.')
+          if (rest.isNotEmpty()) suffixes.put(rest)
+        }
+        h.startsWith(".") -> {
+          val rest = h.trimStart('.')
+          if (rest.isNotEmpty()) suffixes.put(rest)
+        }
+        else -> {
+          domains.put(h)
+          suffixes.put(h)
+        }
+      }
+    }
+    val rules = JSONArray()
+    if (domains.length() > 0) {
+      rules.put(JSONObject().put("domain", domains).put("server", "local"))
+    }
+    if (suffixes.length() > 0) {
+      rules.put(JSONObject().put("domain_suffix", suffixes).put("server", "local"))
+    }
+    return rules
+  }
+
+  private fun addBypassRouteRules(routeRules: JSONArray, bypassHosts: List<String>) {
+    val domains = JSONArray()
+    val suffixes = JSONArray()
+    val cidrs = JSONArray()
+    for (raw in bypassHosts) {
+      val h = raw.trim()
+      if (h.isEmpty() || h.startsWith("#")) continue
+      if (looksLikeCidrOrIp(h)) {
+        cidrs.put(normalizeCidr(h))
+        continue
+      }
+      when {
+        h.startsWith("*.") -> {
+          val rest = h.removePrefix("*.").trimStart('.')
+          if (rest.isNotEmpty()) suffixes.put(rest)
+        }
+        h.startsWith(".") -> {
+          val rest = h.trimStart('.')
+          if (rest.isNotEmpty()) suffixes.put(rest)
+        }
+        else -> {
+          domains.put(h)
+          suffixes.put(h)
+        }
+      }
+    }
+    if (domains.length() > 0) {
+      routeRules.put(JSONObject().put("domain", domains).put("outbound", "direct"))
+    }
+    if (suffixes.length() > 0) {
+      routeRules.put(JSONObject().put("domain_suffix", suffixes).put("outbound", "direct"))
+    }
+    if (cidrs.length() > 0) {
+      routeRules.put(JSONObject().put("ip_cidr", cidrs).put("outbound", "direct"))
+    }
+  }
+
+  private fun looksLikeCidrOrIp(value: String): Boolean {
+    val host = value.substringBefore('/')
+    return host.matches(Regex("""^\d{1,3}(\.\d{1,3}){3}$""")) || host.contains(':')
+  }
+
+  private fun normalizeCidr(value: String): String {
+    if (value.contains('/')) return value
+    return if (value.contains(':')) "$value/128" else "$value/32"
   }
 
   private fun addProxyHostDirect(routeRules: JSONArray, outbound: Outbound) {
@@ -304,6 +412,7 @@ object LibboxConfig {
     val (host, port) = splitHostPort(endpoint, 51820)
     val addresses = splitList(iface["Address"]).ifEmpty { listOf("10.0.0.2/32") }
     val allowed = splitList(peer["AllowedIPs"]).ifEmpty { listOf("0.0.0.0/0", "::/0") }
+    val dnsServers = splitList(iface["DNS"])
     val peerJson = JSONObject()
       .put("address", host)
       .put("port", port)
@@ -318,7 +427,7 @@ object LibboxConfig {
       .put("private_key", privateKey)
       .put("mtu", 1408)
       .put("peers", JSONArray().put(peerJson))
-    return Outbound(JSONObject(), endpointJson)
+    return Outbound(JSONObject(), endpointJson, dnsServers)
   }
 
   private fun tls(serverName: String, query: Map<String, String>, reality: Boolean = false): JSONObject {

@@ -33,6 +33,11 @@ void main() {
     expect(active?.link, 'http://2.2.2.2:8080');
   });
 
+  test('defaults new profiles to full-tunnel mode', () {
+    final profile = TunnelProfile(id: 'p1', name: 'Work');
+    expect(profile.proxyAllTraffic, isTrue);
+  });
+
   test('persists bypass hosts on a profile', () async {
     final a = TunnelProfile(
       id: 'a',

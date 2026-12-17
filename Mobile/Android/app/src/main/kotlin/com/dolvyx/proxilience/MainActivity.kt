@@ -11,6 +11,7 @@ class MainActivity : FlutterActivity() {
   private val channelName = "com.dolvyx.proxilience/tunnel"
   private var pendingStart: MethodChannel.Result? = null
   private var pendingConfig: String = ""
+  private var pendingBypass: ArrayList<String> = arrayListOf()
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
@@ -25,6 +26,9 @@ class MainActivity : FlutterActivity() {
           )
           "start" -> {
             val config = call.argument<String>("config") ?: ""
+            val bypass = ArrayList(
+              call.argument<List<String>>("bypassHosts") ?: emptyList(),
+            )
             val permission = VpnService.prepare(this)
             if (permission != null) {
               if (pendingStart != null) {
@@ -33,9 +37,10 @@ class MainActivity : FlutterActivity() {
               }
               pendingStart = result
               pendingConfig = config
+              pendingBypass = bypass
               startActivityForResult(permission, REQ_VPN)
             } else {
-              beginStart(config, result)
+              beginStart(config, bypass, result)
             }
           }
           "stop" -> {
@@ -65,20 +70,22 @@ class MainActivity : FlutterActivity() {
     if (requestCode != REQ_VPN) return
     val result = pendingStart
     val config = pendingConfig
+    val bypass = pendingBypass
     pendingStart = null
     pendingConfig = ""
+    pendingBypass = arrayListOf()
     if (result == null) return
     if (resultCode != RESULT_OK || VpnService.prepare(this) != null) {
       result.error("vpn_permission", "VPN permission was not granted", null)
       return
     }
-    beginStart(config, result)
+    beginStart(config, bypass, result)
   }
 
-  private fun beginStart(config: String, result: MethodChannel.Result) {
+  private fun beginStart(config: String, bypassHosts: ArrayList<String>, result: MethodChannel.Result) {
     Thread {
       val outcome = try {
-        ProxilienceVpnService.startAndWait(this, config, 25000)
+        ProxilienceVpnService.startAndWait(this, config, 25000, bypassHosts)
       } catch (e: Exception) {
         false to (e.message ?: "start failed")
       }

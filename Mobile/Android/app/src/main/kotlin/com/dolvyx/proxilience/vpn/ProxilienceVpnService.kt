@@ -39,16 +39,22 @@ class ProxilienceVpnService : VpnService(), CommandServerHandler {
       }
       else -> {
         val config = intent?.getStringExtra(EXTRA_CONFIG).orEmpty()
-        worker.execute { startLibbox(config) }
+        val bypass = intent?.getStringArrayListExtra(EXTRA_BYPASS) ?: arrayListOf()
+        worker.execute { startLibbox(config, bypass) }
       }
     }
     return START_STICKY
   }
 
-  private fun startLibbox(raw: String) {
+  private fun startLibbox(raw: String, bypassHosts: List<String> = emptyList()) {
     try {
       ensureForeground()
-      val config = if (raw.isBlank() && lastConfig.isNotBlank()) lastConfig else LibboxConfig.toSingBoxJson(raw)
+      val config =
+        if (raw.isBlank() && lastConfig.isNotBlank()) {
+          lastConfig
+        } else {
+          LibboxConfig.toSingBoxJson(raw, bypassHosts)
+        }
       lastConfig = config
       File(filesDir, "libbox-config.json").writeText(config)
       prepareRuntime()
@@ -205,6 +211,7 @@ class ProxilienceVpnService : VpnService(), CommandServerHandler {
     private const val TAG = "ProxilienceVpn"
     const val ACTION_STOP = "com.dolvyx.proxilience.VPN_STOP"
     const val EXTRA_CONFIG = "config"
+    const val EXTRA_BYPASS = "bypassHosts"
 
     @JvmStatic @Volatile var isRunning: Boolean = false
     @JvmStatic @Volatile var lastMessage: String = "idle"
@@ -214,9 +221,10 @@ class ProxilienceVpnService : VpnService(), CommandServerHandler {
     @Volatile private var stopLatch: CountDownLatch? = null
     @Volatile private var startError: String? = null
 
-    fun requestStart(context: Context, config: String) {
+    fun requestStart(context: Context, config: String, bypassHosts: ArrayList<String> = arrayListOf()) {
       val intent = Intent(context, ProxilienceVpnService::class.java)
       intent.putExtra(EXTRA_CONFIG, config)
+      intent.putStringArrayListExtra(EXTRA_BYPASS, bypassHosts)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         context.startForegroundService(intent)
       } else {
@@ -230,11 +238,16 @@ class ProxilienceVpnService : VpnService(), CommandServerHandler {
       context.startService(intent)
     }
 
-    fun startAndWait(context: Context, config: String, timeoutMs: Long): Pair<Boolean, String> {
+    fun startAndWait(
+      context: Context,
+      config: String,
+      timeoutMs: Long,
+      bypassHosts: ArrayList<String> = arrayListOf(),
+    ): Pair<Boolean, String> {
       val latch = CountDownLatch(1)
       startLatch = latch
       startError = null
-      requestStart(context, config)
+      requestStart(context, config, bypassHosts)
       if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
         return false to "libbox start timed out"
       }
