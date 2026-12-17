@@ -10,13 +10,15 @@ class TunnelProfile {
     this.link = '',
     this.summary = '',
     this.proxyAllTraffic = true,
-  });
+    List<String>? bypassHosts,
+  }) : bypassHosts = bypassHosts ?? <String>[];
 
   final String id;
   String name;
   String link;
   String summary;
   bool proxyAllTraffic;
+  List<String> bypassHosts;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -24,6 +26,7 @@ class TunnelProfile {
         'link': link,
         'summary': summary,
         'proxyAllTraffic': proxyAllTraffic,
+        'bypassHosts': bypassHosts,
       };
 
   factory TunnelProfile.fromJson(Map<String, dynamic> json) => TunnelProfile(
@@ -32,6 +35,10 @@ class TunnelProfile {
         link: json['link'] as String? ?? '',
         summary: json['summary'] as String? ?? '',
         proxyAllTraffic: json['proxyAllTraffic'] as bool? ?? true,
+        bypassHosts: (json['bypassHosts'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            <String>[],
       );
 }
 

@@ -42,17 +42,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navRules => 'Rules';
 
   @override
+  String get navBypass => 'Bypass';
+
+  @override
   String get navSettings => 'Settings';
 
   @override
   String get profileHint =>
-      'Select or create a profile first. Tunnel settings belong to that profile.';
+      'Select a profile to use, then open Edit to configure proxy, rules, bypass, and mode.';
 
   @override
   String get profileAdd => 'New profile';
 
   @override
   String get profileSelect => 'Select';
+
+  @override
+  String get profileEdit => 'Edit';
+
+  @override
+  String get profileBack => 'Back to profiles';
 
   @override
   String get profileActive => 'Active';
@@ -65,6 +74,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileAllTraffic => 'All traffic through proxy';
+
+  @override
+  String get profileRename => 'Rename';
+
+  @override
+  String get profileDelete => 'Delete';
+
+  @override
+  String get profileSave => 'Save';
+
+  @override
+  String get bypassAdd => 'Add bypass host';
+
+  @override
+  String get bypassHint =>
+      'Hosts and CIDRs that skip the proxy for this profile.';
+
+  @override
+  String get rulesMobileHint =>
+      'Mobile tunnels are device-wide. Process and folder rules stay on the desktop app for this profile.';
 
   @override
   String get androidVpnStub => 'Android VpnService channel ready (libbox TBD)';

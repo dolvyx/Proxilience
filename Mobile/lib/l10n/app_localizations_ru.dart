@@ -42,17 +42,26 @@ class AppLocalizationsRu extends AppLocalizations {
   String get navRules => 'Правила';
 
   @override
+  String get navBypass => 'Обход';
+
+  @override
   String get navSettings => 'Настройки';
 
   @override
   String get profileHint =>
-      'Сначала выберите или создайте профиль. Настройки туннеля относятся к нему.';
+      'Выберите профиль для работы, затем откройте «Изменить», чтобы настроить прокси, правила, обход и режим.';
 
   @override
   String get profileAdd => 'Новый профиль';
 
   @override
   String get profileSelect => 'Выбрать';
+
+  @override
+  String get profileEdit => 'Изменить';
+
+  @override
+  String get profileBack => 'К профилям';
 
   @override
   String get profileActive => 'Активный';
@@ -65,6 +74,26 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get profileAllTraffic => 'Весь трафик через прокси';
+
+  @override
+  String get profileRename => 'Переименовать';
+
+  @override
+  String get profileDelete => 'Удалить';
+
+  @override
+  String get profileSave => 'Сохранить';
+
+  @override
+  String get bypassAdd => 'Добавить обход';
+
+  @override
+  String get bypassHint =>
+      'Хосты и CIDR, которые обходят прокси для этого профиля.';
+
+  @override
+  String get rulesMobileHint =>
+      'Мобильные туннели работают на всё устройство. Правила процессов и папок остаются в десктоп-приложении для этого профиля.';
 
   @override
   String get androidVpnStub => 'Android VpnService канал готов (libbox позже)';

@@ -161,6 +161,12 @@ abstract class AppLocalizations {
   /// **'Rules'**
   String get navRules;
 
+  /// No description provided for @navBypass.
+  ///
+  /// In en, this message translates to:
+  /// **'Bypass'**
+  String get navBypass;
+
   /// No description provided for @navSettings.
   ///
   /// In en, this message translates to:
@@ -176,6 +182,12 @@ abstract class AppLocalizations {
   /// No description provided for @profileSelect.
   String get profileSelect;
 
+  /// No description provided for @profileEdit.
+  String get profileEdit;
+
+  /// No description provided for @profileBack.
+  String get profileBack;
+
   /// No description provided for @profileActive.
   String get profileActive;
 
@@ -187,6 +199,24 @@ abstract class AppLocalizations {
 
   /// No description provided for @profileAllTraffic.
   String get profileAllTraffic;
+
+  /// No description provided for @profileRename.
+  String get profileRename;
+
+  /// No description provided for @profileDelete.
+  String get profileDelete;
+
+  /// No description provided for @profileSave.
+  String get profileSave;
+
+  /// No description provided for @bypassAdd.
+  String get bypassAdd;
+
+  /// No description provided for @bypassHint.
+  String get bypassHint;
+
+  /// No description provided for @rulesMobileHint.
+  String get rulesMobileHint;
 
   /// No description provided for @androidVpnStub.
   ///

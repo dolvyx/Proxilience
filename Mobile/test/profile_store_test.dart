@@ -32,4 +32,15 @@ void main() {
     expect(active?.id, 'b');
     expect(active?.link, 'http://2.2.2.2:8080');
   });
+
+  test('persists bypass hosts on a profile', () async {
+    final a = TunnelProfile(
+      id: 'a',
+      name: 'Work',
+      bypassHosts: ['example.com', '10.0.0.0/8'],
+    );
+    await ProfileStore.saveProfiles([a], 'a');
+    final profiles = await ProfileStore.loadProfiles();
+    expect(profiles.first.bypassHosts, ['example.com', '10.0.0.0/8']);
+  });
 }

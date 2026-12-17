@@ -89,9 +89,10 @@ function blankProxy(protocol: string, current?: ProxySettings): ProxySettings {
 }
 
 export default function App() {
-  const [section, setSection] = createSignal<
-    "profiles" | "proxy" | "rules" | "bypass" | "log" | "settings"
-  >("profiles");
+  const [section, setSection] = createSignal<"profiles" | "profile-edit" | "log" | "settings">(
+    "profiles",
+  );
+  const [editTab, setEditTab] = createSignal<"proxy" | "rules" | "bypass">("proxy");
   const [config, setConfig] = createSignal<AppConfig | null>(null);
   const [running, setRunning] = createSignal(false);
   const [logs, setLogs] = createSignal<string[]>([]);
@@ -175,18 +176,26 @@ export default function App() {
   async function selectProfile(id: string) {
     await invoke("set_active_profile", { id });
     setStatusMsg(t("app.profile.active"));
-    setSection("proxy");
+    setSection("profiles");
     refresh();
+  }
+
+  async function openProfileEdit(id: string) {
+    await invoke("set_active_profile", { id });
+    setEditTab("proxy");
+    setChosenType(null);
+    setDraft(null);
+    setSection("profile-edit");
+    await refresh();
+    const cfg = config();
+    const name = cfg?.profiles.find((p) => p.id === id)?.name ?? "";
+    setRenameDraft(name);
   }
 
   async function addProfile() {
     const id = await invoke<string>("create_profile", { name: null });
     setStatusMsg(t("app.profile.add"));
-    setSection("proxy");
-    await refresh();
-    const cfg = config();
-    const name = cfg?.profiles.find((p) => p.id === id)?.name ?? "";
-    setRenameDraft(name);
+    await openProfileEdit(id);
   }
 
   async function renameActive() {
@@ -324,45 +333,10 @@ export default function App() {
         <nav class="nav">
           <div class="nav-section">{t("app.nav.config")}</div>
           <button
-            class={section() === "profiles" ? "nav active" : "nav"}
+            class={section() === "profiles" || section() === "profile-edit" ? "nav active" : "nav"}
             onClick={() => setSection("profiles")}
           >
             {t("app.tab.profiles")}
-          </button>
-          <div class="nav-section">{t("app.nav.tunnel")}</div>
-          <Show
-            when={hasActiveProfile()}
-            fallback={
-              <div class="nav-profile">
-                <span>{t("app.profile.none")}</span>
-              </div>
-            }
-          >
-            <div class="nav-profile">
-              <strong>{activeProfileName()}</strong>
-              <span>{t("app.profile.activeBadge")}</span>
-            </div>
-          </Show>
-          <button
-            class={section() === "proxy" ? "nav active" : "nav"}
-            onClick={() => setSection("proxy")}
-            disabled={!hasActiveProfile()}
-          >
-            {t("app.tab.proxy")}
-          </button>
-          <button
-            class={section() === "rules" ? "nav active" : "nav"}
-            onClick={() => setSection("rules")}
-            disabled={!hasActiveProfile()}
-          >
-            {t("app.tab.rules")}
-          </button>
-          <button
-            class={section() === "bypass" ? "nav active" : "nav"}
-            onClick={() => setSection("bypass")}
-            disabled={!hasActiveProfile()}
-          >
-            {t("app.tab.bypass")}
           </button>
           <div class="nav-section">{t("app.nav.runtime")}</div>
           <button class={section() === "log" ? "nav active" : "nav"} onClick={() => setSection("log")}>
@@ -415,106 +389,252 @@ export default function App() {
                                 : p.id.slice(0, 8)}
                             </div>
                           </div>
-                          <button
-                            class={p.id === cfg()!.activeProfileId ? "btn primary" : "btn"}
-                            onClick={() => selectProfile(p.id)}
-                          >
-                            {p.id === cfg()!.activeProfileId
-                              ? t("app.profile.configure")
-                              : t("app.profile.select")}
-                          </button>
+                          <div class="row profile-actions">
+                            <button
+                              class={p.id === cfg()!.activeProfileId ? "btn primary" : "btn"}
+                              onClick={() => selectProfile(p.id)}
+                            >
+                              {p.id === cfg()!.activeProfileId
+                                ? t("app.profile.activeBadge")
+                                : t("app.profile.select")}
+                            </button>
+                            <button
+                              class="btn icon"
+                              title={t("app.profile.edit")}
+                              aria-label={t("app.profile.edit")}
+                              onClick={() => openProfileEdit(p.id)}
+                            >
+                              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                                <path
+                                  d="M3.5 14.6 4.2 11l7.9-7.9a1.5 1.5 0 0 1 2.1 0l1.7 1.7a1.5 1.5 0 0 1 0 2.1L8 15.8l-3.6.7a1 1 0 0 1-1.2-1.2Zm9.3-9.2L14 4.2M7.2 14.1l-1.3.3.3-1.3 6.6-6.6 1 1-6.6 6.6Z"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="1.4"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                />
+                              </svg>
+                            </button>
+                          </div>
                         </li>
                       )}
                     </For>
                   </ul>
                 </Show>
-                <Show when={hasActiveProfile()}>
-                  <label class="field">
-                    {t("app.profile.rename")}
+              </div>
+            </div>
+          </Show>
+
+          <Show when={section() === "profile-edit" && cfg() && hasActiveProfile()}>
+            <div class="panel" data-section="profile-edit">
+              <div class="card">
+                <div class="row edit-header">
+                  <button class="btn ghost" onClick={() => setSection("profiles")}>
+                    ← {t("app.profile.back")}
+                  </button>
+                </div>
+                <h2>
+                  {t("app.profile.edit")} · {activeProfileName()}
+                </h2>
+                <p class="muted">
+                  {t("app.profile.tunnelFor")} <strong>{activeProfileName()}</strong>
+                </p>
+                <label class="field">
+                  {t("app.profile.rename")}
+                  <div class="row">
+                    <input
+                      class="input grow"
+                      value={renameDraft() || activeProfileName()}
+                      onFocus={() => setRenameDraft(activeProfileName())}
+                      onInput={(e) => setRenameDraft(e.currentTarget.value)}
+                    />
+                    <button class="btn" onClick={renameActive}>
+                      {t("app.saved")}
+                    </button>
+                    <button class="btn ghost" onClick={deleteActive}>
+                      {t("app.profile.remove")}
+                    </button>
+                  </div>
+                </label>
+
+                <div class="edit-tabs" role="tablist">
+                  <button
+                    class={editTab() === "proxy" ? "edit-tab active" : "edit-tab"}
+                    role="tab"
+                    aria-selected={editTab() === "proxy"}
+                    onClick={() => setEditTab("proxy")}
+                  >
+                    {t("app.tab.proxy")}
+                  </button>
+                  <button
+                    class={editTab() === "rules" ? "edit-tab active" : "edit-tab"}
+                    role="tab"
+                    aria-selected={editTab() === "rules"}
+                    onClick={() => setEditTab("rules")}
+                  >
+                    {t("app.tab.rules")}
+                  </button>
+                  <button
+                    class={editTab() === "bypass" ? "edit-tab active" : "edit-tab"}
+                    role="tab"
+                    aria-selected={editTab() === "bypass"}
+                    onClick={() => setEditTab("bypass")}
+                  >
+                    {t("app.tab.bypass")}
+                  </button>
+                </div>
+
+                <Show when={editTab() === "proxy"}>
+                  <div data-edit-tab="proxy">
+                    <p class="mono">
+                      {cfg()!.proxy.protocol} {cfg()!.proxy.host || "—"}:{cfg()!.proxy.port}
+                      {cfg()!.proxy.username ? ` · ${cfg()!.proxy.username}` : ""}
+                    </p>
+                    <p class="muted">{t("proxy.pickType")}</p>
+                    <div class="type-grid">
+                      <For each={protocols}>
+                        {(item) => (
+                          <button
+                            class={
+                              (chosenType() ?? cfg()!.proxy.protocol) === item.id
+                                ? "type selected"
+                                : "type"
+                            }
+                            onClick={() => openEditor(item.id)}
+                          >
+                            {item.label}
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        checked={cfg()!.proxyAllTraffic}
+                        onChange={async (e) => {
+                          const next = { ...cfg()!, proxyAllTraffic: e.currentTarget.checked };
+                          setConfig(next);
+                          await save(next);
+                        }}
+                      />
+                      {t("app.allTraffic")}
+                    </label>
+                    <textarea
+                      class="input area"
+                      placeholder="Paste proxy / WireGuard / URI…"
+                      value={paste()}
+                      onInput={(e) => setPaste(e.currentTarget.value)}
+                    />
+                    <div class="row">
+                      <button class="btn" onClick={() => doPaste(false)}>
+                        {t("app.proxy.paste")}
+                      </button>
+                      <button class="btn ghost" onClick={() => doPaste(true)}>
+                        {t("app.proxy.pasteProfile")}
+                      </button>
+                      <button class="btn ghost" onClick={() => save()}>
+                        {t("app.saved")}
+                      </button>
+                    </div>
+                  </div>
+                </Show>
+
+                <Show when={editTab() === "rules"}>
+                  <div data-edit-tab="rules">
+                    <div class="row">
+                      <button class="btn primary" onClick={() => addPicked("executable")}>
+                        {t("rules.pickExe")}
+                      </button>
+                      <button class="btn" onClick={() => addPicked("folder")}>
+                        {t("rules.pickFolder")}
+                      </button>
+                    </div>
+                    <ul class="list">
+                      <For each={cfg()!.rules}>
+                        {(r) => (
+                          <li class="rule">
+                            <label class="check">
+                              <input
+                                type="checkbox"
+                                checked={r.enabled}
+                                onChange={async (e) => {
+                                  await invoke("toggle_rule", {
+                                    id: r.id,
+                                    enabled: e.currentTarget.checked,
+                                  });
+                                  refresh();
+                                }}
+                              />
+                              <span class="mono">{r.kind}</span> {r.path}
+                            </label>
+                            <button
+                              class="btn ghost"
+                              onClick={async () => {
+                                await invoke("remove_rule", { id: r.id });
+                                refresh();
+                              }}
+                            >
+                              {t("rules.remove")}
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
                     <div class="row">
                       <input
                         class="input grow"
-                        value={renameDraft() || activeProfileName()}
-                        onFocus={() => setRenameDraft(activeProfileName())}
-                        onInput={(e) => setRenameDraft(e.currentTarget.value)}
+                        placeholder="chrome.exe or a folder path"
+                        value={rulePath()}
+                        onInput={(e) => setRulePath(e.currentTarget.value)}
                       />
-                      <button class="btn" onClick={renameActive}>
-                        {t("app.saved")}
-                      </button>
-                      <button class="btn ghost" onClick={deleteActive}>
-                        {t("app.profile.remove")}
+                      <button class="btn" onClick={addRule}>
+                        {t("rules.add")}
                       </button>
                     </div>
-                  </label>
+                  </div>
+                </Show>
+
+                <Show when={editTab() === "bypass"}>
+                  <div data-edit-tab="bypass">
+                    <ul class="list">
+                      <For each={cfg()!.bypassHosts}>
+                        {(h) => (
+                          <li class="rule">
+                            <span class="mono">{h}</span>
+                            <button
+                              class="btn ghost"
+                              onClick={async () => {
+                                const next = {
+                                  ...cfg()!,
+                                  bypassHosts: cfg()!.bypassHosts.filter((x) => x !== h),
+                                };
+                                await save(next);
+                              }}
+                            >
+                              {t("rules.remove")}
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                    <div class="row">
+                      <input
+                        class="input grow"
+                        placeholder="example.com or 10.0.0.0/8"
+                        value={bypassHost()}
+                        onInput={(e) => setBypassHost(e.currentTarget.value)}
+                      />
+                      <button class="btn" onClick={addBypass}>
+                        {t("bypass.add")}
+                      </button>
+                    </div>
+                  </div>
                 </Show>
               </div>
             </div>
           </Show>
 
-          <Show when={section() === "proxy" && cfg() && hasActiveProfile()}>
-            <div class="panel" data-section="proxy">
-            <div class="card">
-              <h2>
-                {t("app.tab.proxy")} · {activeProfileName()}
-              </h2>
-              <p class="muted">
-                {t("app.profile.tunnelFor")} <strong>{activeProfileName()}</strong>
-              </p>
-              <p class="mono">
-                {cfg()!.proxy.protocol} {cfg()!.proxy.host || "—"}:{cfg()!.proxy.port}
-                {cfg()!.proxy.username ? ` · ${cfg()!.proxy.username}` : ""}
-              </p>
-              <p class="muted">{t("proxy.pickType")}</p>
-              <div class="type-grid">
-                <For each={protocols}>
-                  {(item) => (
-                    <button
-                      class={
-                        (chosenType() ?? cfg()!.proxy.protocol) === item.id
-                          ? "type selected"
-                          : "type"
-                      }
-                      onClick={() => openEditor(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  )}
-                </For>
-              </div>
-              <label class="check">
-                <input
-                  type="checkbox"
-                  checked={cfg()!.proxyAllTraffic}
-                  onChange={async (e) => {
-                    const next = { ...cfg()!, proxyAllTraffic: e.currentTarget.checked };
-                    setConfig(next);
-                    await save(next);
-                  }}
-                />
-                {t("app.allTraffic")}
-              </label>
-              <textarea
-                class="input area"
-                placeholder="Paste proxy / WireGuard / URI…"
-                value={paste()}
-                onInput={(e) => setPaste(e.currentTarget.value)}
-              />
-              <div class="row">
-                <button class="btn" onClick={() => doPaste(false)}>
-                  {t("app.proxy.paste")}
-                </button>
-                <button class="btn ghost" onClick={() => doPaste(true)}>
-                  {t("app.proxy.pasteProfile")}
-                </button>
-                <button class="btn ghost" onClick={() => save()}>
-                  {t("app.saved")}
-                </button>
-              </div>
-            </div>
-            </div>
-          </Show>
-
-          <Show when={(section() === "proxy" || section() === "rules" || section() === "bypass") && cfg() && !hasActiveProfile()}>
+          <Show when={section() === "profile-edit" && cfg() && !hasActiveProfile()}>
             <div class="panel" data-section="need-profile">
               <div class="card">
                 <h2>{t("app.tab.profiles")}</h2>
@@ -523,111 +643,6 @@ export default function App() {
                   {t("app.tab.profiles")}
                 </button>
               </div>
-            </div>
-          </Show>
-
-          <Show when={section() === "rules" && cfg() && hasActiveProfile()}>
-            <div class="panel" data-section="rules">
-            <div class="card">
-              <h2>
-                {t("app.tab.rules")} · {activeProfileName()}
-              </h2>
-              <div class="row">
-                <button class="btn primary" onClick={() => addPicked("executable")}>
-                  {t("rules.pickExe")}
-                </button>
-                <button class="btn" onClick={() => addPicked("folder")}>
-                  {t("rules.pickFolder")}
-                </button>
-              </div>
-              <ul class="list">
-                <For each={cfg()!.rules}>
-                  {(r) => (
-                    <li class="rule">
-                      <label class="check">
-                        <input
-                          type="checkbox"
-                          checked={r.enabled}
-                          onChange={async (e) => {
-                            await invoke("toggle_rule", {
-                              id: r.id,
-                              enabled: e.currentTarget.checked,
-                            });
-                            refresh();
-                          }}
-                        />
-                        <span class="mono">{r.kind}</span> {r.path}
-                      </label>
-                      <button
-                        class="btn ghost"
-                        onClick={async () => {
-                          await invoke("remove_rule", { id: r.id });
-                          refresh();
-                        }}
-                      >
-                        {t("rules.remove")}
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-              <div class="row">
-                <input
-                  class="input grow"
-                  placeholder="chrome.exe or a folder path"
-                  value={rulePath()}
-                  onInput={(e) => setRulePath(e.currentTarget.value)}
-                />
-                <button class="btn" onClick={addRule}>
-                  {t("rules.add")}
-                </button>
-              </div>
-            </div>
-            </div>
-          </Show>
-
-          <Show when={section() === "bypass" && cfg() && hasActiveProfile()}>
-            <div class="panel" data-section="bypass">
-            <div class="card">
-              <h2>
-                {t("app.tab.bypass")} · {activeProfileName()}
-              </h2>
-              <p class="muted">
-                {t("app.profile.tunnelFor")} <strong>{activeProfileName()}</strong>
-              </p>
-              <ul class="list">
-                <For each={cfg()!.bypassHosts}>
-                  {(h) => (
-                    <li class="rule">
-                      <span class="mono">{h}</span>
-                      <button
-                        class="btn ghost"
-                        onClick={async () => {
-                          const next = {
-                            ...cfg()!,
-                            bypassHosts: cfg()!.bypassHosts.filter((x) => x !== h),
-                          };
-                          await save(next);
-                        }}
-                      >
-                        {t("rules.remove")}
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-              <div class="row">
-                <input
-                  class="input grow"
-                  placeholder="example.com or 10.0.0.0/8"
-                  value={bypassHost()}
-                  onInput={(e) => setBypassHost(e.currentTarget.value)}
-                />
-                <button class="btn" onClick={addBypass}>
-                  {t("bypass.add")}
-                </button>
-              </div>
-            </div>
             </div>
           </Show>
 
