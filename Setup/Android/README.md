@@ -41,7 +41,7 @@ adb install -r Setup/Android/artifacts/app-arm64-v8a-release.apk
 # or the universal package:
 adb install -r Setup/Android/artifacts/app-release.apk
 # or the versioned copy:
-adb install -r Setup/Android/artifacts/proxilience-4.1.0-release.apk
+adb install -r Setup/Android/artifacts/proxilience-4.2.0-release.apk
 ```
 
 3. On first launch, Android will prompt for VPN permission when the tunnel starts. Grant it for libbox/`VpnService` to open the TUN.
@@ -50,8 +50,8 @@ adb install -r Setup/Android/artifacts/proxilience-4.1.0-release.apk
 ### Download without a local build
 
 - **CI:** open the Packages workflow run for this branch/PR → download the `setup-android` artifact.
-- **Prerelease** `v2.0.0-dev.packages` (4.1.0 debug-signed builds):
+- **Prerelease** `v2.0.0-dev.packages` (4.2.0 debug-signed builds):
   - arm64 (phones): https://github.com/dolvyx/Proxilience/releases/download/v2.0.0-dev.packages/app-arm64-v8a-release.apk
-  - universal: https://github.com/dolvyx/Proxilience/releases/download/v2.0.0-dev.packages/proxilience-4.1.0-release.apk
+  - universal: https://github.com/dolvyx/Proxilience/releases/download/v2.0.0-dev.packages/proxilience-4.2.0-release.apk
 
 Do not commit APK/AAB binaries into git.
