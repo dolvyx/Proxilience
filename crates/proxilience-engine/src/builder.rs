@@ -15,6 +15,7 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         .iter()
         .filter(|r| r.enabled && !r.path.trim().is_empty())
         .collect();
+    // Match legacy 1.6: empty rules fall back to full-tunnel so Start still works.
     let global = config.proxy_all_traffic || enabled_rules.is_empty();
 
     let proxy_endpoint = build_proxy_endpoint(&config.proxy)?;
@@ -31,15 +32,7 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
     ];
     // Keep the proxy server itself on the physical path so the outbound
     // connection is not captured back into the TUN.
-    let proxy_host = config.proxy.host.trim();
-    if !proxy_host.is_empty() {
-        if proxy_host.parse::<std::net::IpAddr>().is_ok() {
-            let prefix = if proxy_host.contains(':') { 128 } else { 32 };
-            route_rules.push(json!({ "ip_cidr": [format!("{proxy_host}/{prefix}")], "outbound": "direct" }));
-        } else {
-            route_rules.push(json!({ "domain": [proxy_host], "outbound": "direct" }));
-        }
-    }
+    push_proxy_host_direct(&mut route_rules, &config.proxy);
     route_rules.push(json!({
         "process_name": [
             "Proxilience.exe",
@@ -51,18 +44,13 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         "outbound": "direct"
     }));
 
-    for host in &config.bypass_hosts {
-        let h = host.trim();
-        if h.is_empty() {
-            continue;
-        }
-        if h.contains('/') || h.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ':') {
-            route_rules.push(json!({ "ip_cidr": [h], "outbound": "direct" }));
-        } else if let Some(rest) = h.strip_prefix('.') {
-            route_rules.push(json!({ "domain_suffix": [rest], "outbound": "direct" }));
-        } else {
-            route_rules.push(json!({ "domain": [h], "outbound": "direct" }));
-        }
+    push_bypass_route_rules(&mut route_rules, &config.bypass_hosts);
+
+    // HTTP CONNECT cannot carry UDP (QUIC/HTTP3, some DNS). Legacy 1.6 sent UDP
+    // direct for HTTP proxies; without this, those flows blackhole through the
+    // HTTP outbound and look like a "broken VPN" next to Windscribe.
+    if config.proxy.protocol == ProxyProtocol::Http {
+        route_rules.push(json!({ "network": "udp", "outbound": "direct" }));
     }
 
     if !global {
@@ -103,24 +91,44 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         config.log_level.as_str()
     };
 
-    let dns = dns_config(global, &enabled_rules);
+    let dns = dns_config(global, &enabled_rules, &config.bypass_hosts, &config.proxy);
+
+    // IPv4-only TUN matches legacy 1.6 and avoids flaky dual-stack capture when
+    // the upstream proxy does not carry IPv6 (common Windscribe-vs-us gap).
+    // Do not pin interface_name — fixed Wintun names fail with "file already exists"
+    // after a crash or concurrent VPN.
+    let mut tun = json!({
+        "type": "tun",
+        "tag": "tun-in",
+        "address": ["172.19.0.1/30"],
+        "mtu": 1500,
+        // Explicit 1.14 DNS mode: native interface DNS + port-53 hijack.
+        // With strict_route on Windows this also blocks multihomed DNS leaks.
+        "dns_mode": "hijack",
+        "auto_route": true,
+        // Full-tunnel mode uses strict_route like a commercial VPN. Process-rule
+        // mode stays non-strict so unrelated apps keep working if routes conflict.
+        "strict_route": global,
+        "stack": "mixed"
+    });
+    // libbox / Apple / Android clients honor platform.http_proxy so apps that
+    // only speak system HTTP proxy still enter Proxilience (Windscribe-like).
+    if global && config.proxy.http_port != 0 {
+        tun["platform"] = json!({
+            "http_proxy": {
+                "enabled": true,
+                "server": "127.0.0.1",
+                "server_port": config.proxy.http_port
+            }
+        });
+    }
+    let mut inbounds = vec![tun];
+    push_local_proxy_inbounds(&mut inbounds, &config.proxy);
 
     let mut doc = json!({
         "log": { "level": log_level, "timestamp": true },
         "dns": dns,
-        "inbounds": [
-            {
-                "type": "tun",
-                "tag": "tun-in",
-                "interface_name": "proxilience",
-                "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
-                "auto_route": true,
-                // strict_route blackholes traffic when another VPN already owns
-                // the default route, which leaves the machine with a half-working network.
-                "strict_route": false,
-                "stack": "mixed"
-            }
-        ],
+        "inbounds": inbounds,
         "outbounds": outbounds_for(outbound),
         "route": {
             "auto_detect_interface": true,
@@ -133,6 +141,103 @@ pub fn build_singbox_config(config: &AppConfig) -> Result<Value, String> {
         doc["endpoints"] = json!([endpoint]);
     }
     Ok(doc)
+}
+
+fn push_proxy_host_direct(route_rules: &mut Vec<Value>, proxy: &ProxySettings) {
+    let proxy_host = proxy.host.trim();
+    if proxy_host.is_empty() {
+        return;
+    }
+    if proxy_host.parse::<std::net::IpAddr>().is_ok() {
+        let prefix = if proxy_host.contains(':') { 128 } else { 32 };
+        route_rules.push(json!({
+            "ip_cidr": [format!("{proxy_host}/{prefix}")],
+            "outbound": "direct"
+        }));
+    } else {
+        route_rules.push(json!({ "domain": [proxy_host], "outbound": "direct" }));
+        route_rules.push(json!({ "domain_suffix": [proxy_host], "outbound": "direct" }));
+    }
+}
+
+/// Mirror legacy bypass semantics: bare host → exact + suffix; `.x` / `*.x` → suffix;
+/// IP/CIDR → ip_cidr (bare IP gets /32 or /128).
+fn push_bypass_route_rules(route_rules: &mut Vec<Value>, bypass_hosts: &[String]) {
+    let mut domains = Vec::new();
+    let mut suffixes = Vec::new();
+    let mut cidrs = Vec::new();
+
+    for host in bypass_hosts {
+        let h = host.trim();
+        if h.is_empty() || h.starts_with('#') {
+            continue;
+        }
+        if looks_like_cidr_or_ip(h) {
+            cidrs.push(normalize_cidr(h));
+            continue;
+        }
+        if let Some(rest) = h.strip_prefix("*.") {
+            let rest = rest.trim_start_matches('.');
+            if !rest.is_empty() {
+                suffixes.push(rest.to_string());
+            }
+        } else if let Some(rest) = h.strip_prefix('.') {
+            if !rest.is_empty() {
+                suffixes.push(rest.to_string());
+            }
+        } else {
+            domains.push(h.to_string());
+            suffixes.push(h.to_string());
+        }
+    }
+
+    if !domains.is_empty() {
+        route_rules.push(json!({ "domain": domains, "outbound": "direct" }));
+    }
+    if !suffixes.is_empty() {
+        route_rules.push(json!({ "domain_suffix": suffixes, "outbound": "direct" }));
+    }
+    if !cidrs.is_empty() {
+        route_rules.push(json!({ "ip_cidr": cidrs, "outbound": "direct" }));
+    }
+}
+
+fn looks_like_cidr_or_ip(value: &str) -> bool {
+    let host = value.split('/').next().unwrap_or(value);
+    host.parse::<std::net::IpAddr>().is_ok()
+}
+
+fn normalize_cidr(value: &str) -> String {
+    if value.contains('/') {
+        return value.to_string();
+    }
+    if value.contains(':') {
+        format!("{value}/128")
+    } else {
+        format!("{value}/32")
+    }
+}
+
+fn push_local_proxy_inbounds(inbounds: &mut Vec<Value>, proxy: &ProxySettings) {
+    // Mixed (HTTP CONNECT + SOCKS5) on the configured local HTTP port so apps
+    // that cannot use TUN still have a loopback proxy — the product already
+    // exposes httpPort/socksPort but previously never emitted inbounds for them.
+    if proxy.http_port != 0 {
+        inbounds.push(json!({
+            "type": "mixed",
+            "tag": "mixed-in",
+            "listen": "127.0.0.1",
+            "listen_port": proxy.http_port
+        }));
+    }
+    if proxy.socks_port != 0 && proxy.socks_port != proxy.http_port {
+        inbounds.push(json!({
+            "type": "socks",
+            "tag": "socks-in",
+            "listen": "127.0.0.1",
+            "listen_port": proxy.socks_port
+        }));
+    }
 }
 
 fn expand_process_paths(paths: &[String]) -> Vec<String> {
@@ -153,48 +258,125 @@ fn expand_process_paths(paths: &[String]) -> Vec<String> {
     out
 }
 
-fn dns_config(global: bool, rules: &[&proxilience_core::ProxyRule]) -> Value {
+fn dns_config(
+    global: bool,
+    rules: &[&proxilience_core::ProxyRule],
+    bypass_hosts: &[String],
+    proxy: &ProxySettings,
+) -> Value {
+    let mut servers = Vec::new();
+    // Prefer WireGuard peer DNS when the profile provides it.
+    let wg_dns_servers: Vec<String> = proxy
+        .wg_dns
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if proxy.protocol == ProxyProtocol::WireGuard && !wg_dns_servers.is_empty() {
+        for (i, server) in wg_dns_servers.iter().enumerate() {
+            let tag = if i == 0 {
+                "remote".to_string()
+            } else {
+                format!("remote-{i}")
+            };
+            // TCP survives SOCKS/HTTP upstreams that lack UDP associate; WG can
+            // carry UDP, but TCP DNS still works and matches the non-WG path.
+            servers.push(json!({
+                "type": "tcp",
+                "tag": tag,
+                "server": server,
+                "detour": "proxy"
+            }));
+        }
+    } else {
+        // TCP survives SOCKS proxies that do not implement UDP associate.
+        servers.push(json!({
+            "type": "tcp",
+            "tag": "remote",
+            "server": "8.8.8.8",
+            "detour": "proxy"
+        }));
+    }
+    servers.push(json!({ "type": "local", "tag": "local" }));
+
     let mut dns = json!({
-        "servers": [
-            // TCP survives SOCKS proxies that do not implement UDP associate.
-            { "type": "tcp", "tag": "remote", "server": "8.8.8.8", "detour": "proxy" },
-            { "type": "local", "tag": "local" }
-        ],
+        "servers": servers,
+        // Prefer IPv4 so dual-stack sites do not stick on broken IPv6 when TUN
+        // is IPv4-only (Windscribe-style reliability).
         "strategy": "prefer_ipv4",
         "final": if global { "remote" } else { "local" }
     });
-    if global {
-        return dns;
-    }
+
     let mut dns_rules = Vec::new();
-    let mut process_names = Vec::new();
-    let mut process_paths = Vec::new();
-    for rule in rules {
-        match rule.kind {
-            RuleKind::Executable => {
-                let p = rule.path.replace('\\', "/");
-                if p.contains('/') {
-                    process_paths.push(rule.path.clone());
-                } else {
-                    process_names.push(rule.path.clone());
+    // Bypass hosts must resolve on the physical path or they still "use" the VPN DNS.
+    push_bypass_dns_rules(&mut dns_rules, bypass_hosts);
+
+    if !global {
+        let mut process_names = Vec::new();
+        let mut process_paths = Vec::new();
+        for rule in rules {
+            match rule.kind {
+                RuleKind::Executable => {
+                    let p = rule.path.replace('\\', "/");
+                    if p.contains('/') {
+                        process_paths.push(rule.path.clone());
+                    } else {
+                        process_names.push(rule.path.clone());
+                    }
+                }
+                RuleKind::Folder => {
+                    dns_rules.push(json!({
+                        "process_path_regex": [folder_process_regex(&rule.path)],
+                        "server": "remote"
+                    }));
                 }
             }
-            RuleKind::Folder => {
-                dns_rules.push(json!({
-                    "process_path_regex": [folder_process_regex(&rule.path)],
-                    "server": "remote"
-                }));
-            }
+        }
+        if !process_names.is_empty() {
+            dns_rules.push(json!({ "process_name": process_names, "server": "remote" }));
+        }
+        if !process_paths.is_empty() {
+            dns_rules.push(json!({
+                "process_path": expand_process_paths(&process_paths),
+                "server": "remote"
+            }));
         }
     }
-    if !process_names.is_empty() {
-        dns_rules.push(json!({ "process_name": process_names, "server": "remote" }));
+
+    if !dns_rules.is_empty() {
+        dns["rules"] = Value::Array(dns_rules);
     }
-    if !process_paths.is_empty() {
-        dns_rules.push(json!({ "process_path": expand_process_paths(&process_paths), "server": "remote" }));
-    }
-    dns["rules"] = Value::Array(dns_rules);
     dns
+}
+
+fn push_bypass_dns_rules(dns_rules: &mut Vec<Value>, bypass_hosts: &[String]) {
+    let mut domains = Vec::new();
+    let mut suffixes = Vec::new();
+    for host in bypass_hosts {
+        let h = host.trim();
+        if h.is_empty() || h.starts_with('#') || looks_like_cidr_or_ip(h) {
+            continue;
+        }
+        if let Some(rest) = h.strip_prefix("*.") {
+            let rest = rest.trim_start_matches('.');
+            if !rest.is_empty() {
+                suffixes.push(rest.to_string());
+            }
+        } else if let Some(rest) = h.strip_prefix('.') {
+            if !rest.is_empty() {
+                suffixes.push(rest.to_string());
+            }
+        } else {
+            domains.push(h.to_string());
+            suffixes.push(h.to_string());
+        }
+    }
+    if !domains.is_empty() {
+        dns_rules.push(json!({ "domain": domains, "server": "local" }));
+    }
+    if !suffixes.is_empty() {
+        dns_rules.push(json!({ "domain_suffix": suffixes, "server": "local" }));
+    }
 }
 
 fn outbounds_for(proxy: Option<Value>) -> Value {
@@ -379,14 +561,99 @@ mod tests {
         assert_eq!(doc["route"]["final"], "proxy");
         assert_eq!(doc["dns"]["servers"][0]["type"], "tcp");
         assert_eq!(doc["dns"]["final"], "remote");
-        assert_eq!(doc["inbounds"][0]["strict_route"], false);
+        assert_eq!(doc["inbounds"][0]["strict_route"], true);
+        assert_eq!(doc["inbounds"][0]["mtu"], 1500);
+        assert_eq!(doc["inbounds"][0]["dns_mode"], "hijack");
+        assert_eq!(doc["inbounds"][0]["platform"]["http_proxy"]["enabled"], true);
+        assert_eq!(
+            doc["inbounds"][0]["platform"]["http_proxy"]["server_port"],
+            cfg.proxy.http_port
+        );
+        assert!(doc["inbounds"][0].get("interface_name").is_none());
+        assert_eq!(doc["inbounds"][0]["address"].as_array().unwrap().len(), 1);
         assert_eq!(doc["dns"]["servers"][1]["type"], "local");
         assert!(doc["inbounds"][0].get("sniff").is_none());
         assert_eq!(doc["route"]["default_domain_resolver"], "local");
+        assert_eq!(doc["inbounds"][1]["type"], "mixed");
+        assert_eq!(doc["inbounds"][1]["listen_port"], cfg.proxy.http_port);
+        assert_eq!(doc["inbounds"][2]["type"], "socks");
+        assert_eq!(doc["inbounds"][2]["listen_port"], cfg.proxy.socks_port);
     }
 
     #[test]
-    fn wireguard_uses_endpoint_peers_allowed_ips() {
+    fn http_proxy_sends_udp_direct() {
+        let mut cfg = AppConfig::default();
+        cfg.proxy.host = "10.0.0.1".into();
+        cfg.proxy.port = 8080;
+        cfg.proxy.protocol = ProxyProtocol::Http;
+        cfg.proxy_all_traffic = true;
+        let doc = build_singbox_config(&cfg).unwrap();
+        let rules = doc["route"]["rules"].as_array().unwrap();
+        assert!(
+            rules.iter().any(|r| r["network"] == "udp" && r["outbound"] == "direct"),
+            "HTTP proxies must not blackhole UDP"
+        );
+    }
+
+    #[test]
+    fn socks_proxy_does_not_force_udp_direct() {
+        let mut cfg = AppConfig::default();
+        cfg.proxy.host = "10.0.0.1".into();
+        cfg.proxy.port = 1080;
+        cfg.proxy.protocol = ProxyProtocol::Socks5;
+        cfg.proxy_all_traffic = true;
+        let doc = build_singbox_config(&cfg).unwrap();
+        let rules = doc["route"]["rules"].as_array().unwrap();
+        assert!(!rules.iter().any(|r| r["network"] == "udp"));
+    }
+
+    #[test]
+    fn bypass_bare_host_matches_subdomains() {
+        let mut cfg = AppConfig::default();
+        cfg.proxy.host = "10.0.0.1".into();
+        cfg.proxy.port = 8080;
+        cfg.proxy_all_traffic = true;
+        cfg.bypass_hosts = vec![
+            "example.com".into(),
+            "*.cdn.net".into(),
+            ".corp.local".into(),
+            "1.2.3.4".into(),
+        ];
+        let doc = build_singbox_config(&cfg).unwrap();
+        let rules = doc["route"]["rules"].as_array().unwrap();
+        let domain_rule = rules
+            .iter()
+            .find(|r| r.get("domain").is_some())
+            .expect("exact domain bypass");
+        assert!(domain_rule["domain"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d == "example.com"));
+        let suffix_rule = rules
+            .iter()
+            .find(|r| r.get("domain_suffix").is_some())
+            .expect("suffix bypass");
+        let suffixes = suffix_rule["domain_suffix"].as_array().unwrap();
+        assert!(suffixes.iter().any(|d| d == "example.com"));
+        assert!(suffixes.iter().any(|d| d == "cdn.net"));
+        assert!(suffixes.iter().any(|d| d == "corp.local"));
+        let cidr_rule = rules
+            .iter()
+            .find(|r| {
+                r.get("ip_cidr")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().any(|c| c == "1.2.3.4/32"))
+                    .unwrap_or(false)
+            })
+            .expect("cidr bypass");
+        assert_eq!(cidr_rule["outbound"], "direct");
+        let dns_rules = doc["dns"]["rules"].as_array().unwrap();
+        assert!(dns_rules.iter().any(|r| r.get("domain_suffix").is_some() && r["server"] == "local"));
+    }
+
+    #[test]
+    fn wireguard_uses_endpoint_peers_allowed_ips_and_wg_dns() {
         let mut cfg = AppConfig::default();
         cfg.proxy.protocol = proxilience_core::ProxyProtocol::WireGuard;
         cfg.proxy.host = "1.2.3.4".into();
@@ -395,6 +662,7 @@ mod tests {
         cfg.proxy.wg_public_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into();
         cfg.proxy.wg_local_address = "10.0.0.2/32".into();
         cfg.proxy.wg_allowed_ips = "0.0.0.0/0, ::/0".into();
+        cfg.proxy.wg_dns = "1.1.1.1, 1.0.0.1".into();
         cfg.proxy_all_traffic = true;
         let doc = build_singbox_config(&cfg).unwrap();
         assert!(doc["outbounds"]
@@ -413,6 +681,27 @@ mod tests {
         assert!(endpoint.get("allowed_ips").is_none());
         assert!(endpoint.get("peer_public_key").is_none());
         assert!(endpoint.get("local_address").is_none());
+        assert_eq!(doc["dns"]["servers"][0]["server"], "1.1.1.1");
+        assert_eq!(doc["dns"]["servers"][1]["server"], "1.0.0.1");
+        assert_eq!(doc["dns"]["servers"][0]["detour"], "proxy");
+    }
+
+    #[test]
+    fn process_mode_keeps_strict_route_false() {
+        let mut cfg = AppConfig::default();
+        cfg.proxy.host = "10.0.0.1".into();
+        cfg.proxy.port = 8080;
+        cfg.proxy_all_traffic = false;
+        cfg.rules.push(proxilience_core::ProxyRule {
+            id: "exe".into(),
+            kind: RuleKind::Executable,
+            path: "chrome.exe".into(),
+            enabled: true,
+        });
+        let doc = build_singbox_config(&cfg).unwrap();
+        assert_eq!(doc["inbounds"][0]["strict_route"], false);
+        assert_eq!(doc["route"]["final"], "direct");
+        assert_eq!(doc["dns"]["final"], "local");
     }
 
     #[test]

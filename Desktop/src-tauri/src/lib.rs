@@ -60,6 +60,19 @@ async fn engine_start(state: tauri::State<'_, AppState>) -> Result<(), String> {
     if cfg.active_profile().is_none() {
         return Err("select a profile before starting the tunnel".into());
     }
+    if cfg!(windows) && !elevation::is_elevated() {
+        return Err(
+            "administrator elevation required for TUN — enable Start elevated and relaunch"
+                .into(),
+        );
+    }
+    if cfg.proxy.host.trim().is_empty() && cfg.proxy.wg_private_key.is_empty() {
+        return Err("configure the active profile proxy before starting".into());
+    }
+    let enabled_rules = cfg.rules.iter().filter(|r| r.enabled && !r.path.trim().is_empty()).count();
+    if !cfg.proxy_all_traffic && enabled_rules == 0 {
+        return Err("add process rules or enable proxy all traffic on this profile".into());
+    }
     state
         .engine
         .start(&cfg)
